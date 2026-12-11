@@ -76,6 +76,35 @@ check('package.json читается и содержит нужные поля',
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
   assert.ok(pkg.files.includes('skills/'), 'каталог skills должен попадать в пакет')
   assert.ok(pkg.files.includes('rules/'), 'каталог rules должен попадать в пакет')
+  assert.ok(pkg.files.includes('tools/'), 'каталог tools должен попадать в пакет')
+  assert.ok(pkg.files.includes('templates/'), 'каталог templates должен попадать в пакет')
+})
+
+check('скилл init ссылается на существующий скрипт', () => {
+  const skill = readFileSync(join(ROOT, 'skills/init/SKILL.md'), 'utf8')
+  const match = skill.match(/(E:\\dsh-era\\tools\\[\w.-]+\.mjs)/)
+  assert.ok(match !== null, 'в скилле нет пути к скрипту')
+  assert.ok(match[1].endsWith('era-init.mjs'), `неожиданный скрипт: ${match[1]}`)
+})
+
+check('скрипт инициализации лежит там, где его ждёт скилл', () => {
+  const script = join(ROOT, 'tools/era-init.mjs')
+  assert.ok(statSync(script).size > 1000, 'скрипт подозрительно мал')
+  const text = readFileSync(script, 'utf8')
+  assert.ok(text.includes('--target'), 'скрипт не принимает --target')
+  assert.ok(text.includes('--from'), 'скрипт не принимает --from')
+  assert.ok(text.includes('--check'), 'скрипт не принимает --check')
+})
+
+check('в каталоге skills нет двух скиллов с одним именем', () => {
+  const names = []
+  for (const entry of readdirSync(join(ROOT, 'skills'), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const text = readFileSync(join(ROOT, 'skills', entry.name, 'SKILL.md'), 'utf8')
+    const name = text.match(/^name:\s*(.+)$/m)
+    if (name) names.push(name[1].trim())
+  }
+  assert.equal(new Set(names).size, names.length, `дубли имён: ${names.join(', ')}`)
 })
 
 check('кириллица в манифесте читается, а не превращена в мохнатость', () => {
