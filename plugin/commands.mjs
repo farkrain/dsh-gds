@@ -69,6 +69,21 @@ function failure(text) {
   return { kind: 'error', text }
 }
 
+/**
+ * Рабочий каталог сессии.
+ *
+ * Источник — `agent.session.header.cwd`: абсолютный каталог, в котором сессия
+ * создана (`dsh-session/src/types.ts:106`). Брать `process.cwd()` нельзя: это
+ * каталог процесса DSH, а не проекта, и `/init` создал бы структуру не там.
+ * Сервис `workspace` тоже не годится — он может отсутствовать в композиции.
+ */
+export function resolveCwd(invocation) {
+  const agent = invocation && invocation.agent ? invocation.agent : null
+  const header = agent && agent.session && agent.session.header ? agent.session.header : null
+  const cwd = header && typeof header.cwd === 'string' ? header.cwd : ''
+  return cwd === '' ? process.cwd() : cwd
+}
+
 /** Есть ли в каталоге признаки проекта. */
 export function detectProject(dir) {
   const found = []
@@ -305,6 +320,19 @@ function tail(text, limit = 1200) {
 /**
  * Регистрирует команды.
  *
+ * ПОЧЕМУ НИ У ОДНОЙ КОМАНДЫ НЕТ `input`.
+ * Клиент при объявленном `input` не выполняет команду сразу: он захватывает
+ * строку как начало ввода и ждёт аргументы (`if (desc.input !== void 0)
+ * return { claim: this.leadingClaim(...) }` в dsh-client-ui-commands). На
+ * практике это выглядело так: выбираешь `/init` в меню, нажимаешь Enter с
+ * пустым вводом — ничего не происходит.
+ *
+ * Аргументы при этом не теряются: всё после имени команды приходит в
+ * `rawInput` (README dsh-commands: «Everything after the name — including
+ * separator whitespace — is the command's rawInput»). Поэтому `/init --from
+ * E:\путь` работает без объявленной подсказки, а команда без аргументов
+ * запускается с первого Enter. Подсказки по флагам живут в описании.
+ *
  * @param scoped контекст с сервисом commands
  * @param ctx контекст плагина (для subprocess и лога)
  * @param cfg нормализованная конфигурация
@@ -317,12 +345,12 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   /** `/init` — три ветки из ТЗ §13. */
   scoped.commands.register({
     name: 'init',
-    description: 'Развернуть структуру проекта: скелет, достройка или импорт из другой папки',
-    input: { hint: '[--from <путь>]' },
+    description:
+      'Развернуть структуру проекта: скелет в пустой папке, достройка существующего или импорт чужого (--from <путь>)',
     handler: (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
-        const cwd = (ctx.workspace && ctx.workspace.cwd) || process.cwd()
+        const cwd = resolveCwd(invocation)
         const target = resolve(cwd)
 
         // Ветка импорта: копируем чужой проект слиянием.
@@ -373,12 +401,11 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   /** `/gdd` — сборка полного документа из фрагментов. */
   scoped.commands.register({
     name: 'gdd',
-    description: 'Собрать GDD из фрагментов в один документ',
-    input: { hint: '[--check]' },
+    description: 'Собрать GDD из фрагментов в один документ; --check — только проверить, без записи',
     handler: (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
-        const cwd = (ctx.workspace && ctx.workspace.cwd) || process.cwd()
+        const cwd = resolveCwd(invocation)
         const docsRoot = resolve(cwd, cfg.docs.root)
         const built = buildGdd(docsRoot)
 
@@ -417,12 +444,12 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   /** `/deploy` — механическая часть выкладки. */
   scoped.commands.register({
     name: 'deploy',
-    description: 'Выложить сборку: поднять версию, собрать, отправить на сервер',
-    input: { hint: '[--no-bump]' },
+    description:
+      'Выложить сборку: поднять версию, собрать, отправить на сервер; --no-bump — без подъёма версии',
     handler: async (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
-        const cwd = (ctx.workspace && ctx.workspace.cwd) || process.cwd()
+        const cwd = resolveCwd(invocation)
         const steps = []
 
         const bumpScript = join(cwd, 'tools', 'bump-version.mjs')
@@ -466,12 +493,12 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   /** `/session-close` — журнал, чекпоинт, коммит. */
   scoped.commands.register({
     name: 'session-close',
-    description: 'Закрыть сессию: записать журнал, обновить состояние, закоммитить',
-    input: { hint: '[--no-commit]' },
+    description:
+      'Закрыть сессию: записать журнал, обновить состояние, показать изменения git; --no-commit — без коммита',
     handler: async (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
-        const cwd = (ctx.workspace && ctx.workspace.cwd) || process.cwd()
+        const cwd = resolveCwd(invocation)
         const steps = []
         const now = new Date().toISOString().slice(0, 10)
 

@@ -22,6 +22,7 @@ import {
   importProject,
   parseArgs,
   registerCommands,
+  resolveCwd,
 } from '../plugin/commands.mjs'
 import { normalizeConfig } from '../plugin/config.mjs'
 
@@ -210,31 +211,73 @@ function makeScoped() {
   return scoped
 }
 
+/** Приглашение с рабочим каталогом сессии, как его видит команда. */
+function invocationAt(cwd, rawInput = '') {
+  return {
+    commandId: 'test',
+    agent: { session: { header: { cwd } } },
+    rawInput,
+    attachments: [],
+    signal: undefined,
+  }
+}
+
 const cfg = normalizeConfig({ commands: { enabled: true } })
 const log = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
 
+check('resolveCwd берёт каталог из сессии, а не из процесса', () => {
+  assert.equal(resolveCwd(invocationAt('E:\\Проект')), 'E:\\Проект')
+})
+
+check('resolveCwd откатывается на process.cwd без сессии', () => {
+  assert.equal(resolveCwd({}), process.cwd())
+  assert.equal(resolveCwd({ agent: {} }), process.cwd())
+})
+
 check('registerCommands: регистрирует четыре команды', () => {
   const scoped = makeScoped()
-  registerCommands(scoped, { workspace: { cwd: tmp } }, cfg, log, ROOT)
+  registerCommands(scoped, {}, cfg, log, ROOT)
   const names = scoped.registered.map((c) => c.name).sort()
   assert.deepEqual(names, ['deploy', 'gdd', 'init', 'session-close'])
 })
 
 check('registerCommands: у каждой есть описание и обработчик', () => {
   const scoped = makeScoped()
-  registerCommands(scoped, { workspace: { cwd: tmp } }, cfg, log, ROOT)
+  registerCommands(scoped, {}, cfg, log, ROOT)
   for (const command of scoped.registered) {
     assert.ok(command.description.length > 10, `описание ${command.name}`)
     assert.equal(typeof command.handler, 'function', `обработчик ${command.name}`)
   }
 })
 
+check('ни у одной команды нет input: иначе клиент ждёт аргументы вместо запуска', () => {
+  const scoped = makeScoped()
+  registerCommands(scoped, {}, cfg, log, ROOT)
+  for (const command of scoped.registered) {
+    assert.equal(
+      command.input,
+      undefined,
+      `у ${command.name} объявлен input — команда не запустится с пустым вводом`,
+    )
+  }
+})
+
+check('описания упоминают свои флаги, раз подсказок нет', () => {
+  const scoped = makeScoped()
+  registerCommands(scoped, {}, cfg, log, ROOT)
+  const byName = Object.fromEntries(scoped.registered.map((c) => [c.name, c.description]))
+  assert.ok(byName.init.includes('--from'), 'в описании init нет --from')
+  assert.ok(byName.gdd.includes('--check'), 'в описании gdd нет --check')
+  assert.ok(byName.deploy.includes('--no-bump'), 'в описании deploy нет --no-bump')
+  assert.ok(byName['session-close'].includes('--no-commit'), 'в описании session-close нет --no-commit')
+})
+
 check('команда /init создаёт скелет в рабочем каталоге', () => {
   const dir = tempDir('init-run')
   const scoped = makeScoped()
-  registerCommands(scoped, { workspace: { cwd: dir } }, cfg, log, ROOT)
+  registerCommands(scoped, {}, cfg, log, ROOT)
   const init = scoped.registered.find((c) => c.name === 'init')
-  const result = init.handler({ rawInput: '', agent: null, attachments: [], signal: undefined })
+  const result = init.handler({ rawInput: '', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
   assert.equal(result.kind, 'success')
   assert.ok(result.text.includes('Создано'))
   assert.ok(existsSync(join(dir, 'docs/SPEC.md')))
@@ -243,10 +286,10 @@ check('команда /init создаёт скелет в рабочем кат
 check('команда /init во второй раз сообщает, что уже было', () => {
   const dir = tempDir('init-again')
   const scoped = makeScoped()
-  registerCommands(scoped, { workspace: { cwd: dir } }, cfg, log, ROOT)
+  registerCommands(scoped, {}, cfg, log, ROOT)
   const init = scoped.registered.find((c) => c.name === 'init')
-  init.handler({ rawInput: '', agent: null, attachments: [], signal: undefined })
-  const second = init.handler({ rawInput: '', agent: null, attachments: [], signal: undefined })
+  init.handler({ rawInput: '', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
+  const second = init.handler({ rawInput: '', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
   assert.equal(second.kind, 'success')
   assert.ok(second.text.includes('не тронуто'))
 })
@@ -254,11 +297,11 @@ check('команда /init во второй раз сообщает, что у
 check('команда /init с несуществующим источником возвращает ошибку', () => {
   const dir = tempDir('init-badfrom')
   const scoped = makeScoped()
-  registerCommands(scoped, { workspace: { cwd: dir } }, cfg, log, ROOT)
+  registerCommands(scoped, {}, cfg, log, ROOT)
   const init = scoped.registered.find((c) => c.name === 'init')
   const result = init.handler({
     rawInput: '--from E:\\нет-такого-каталога-12345',
-    agent: null,
+    agent: invocationAt(dir).agent,
     attachments: [],
     signal: undefined,
   })
@@ -269,9 +312,9 @@ check('команда /init с несуществующим источником
 check('команда /gdd без индекса возвращает ошибку с причиной', () => {
   const dir = tempDir('gdd-run-empty')
   const scoped = makeScoped()
-  registerCommands(scoped, { workspace: { cwd: dir } }, cfg, log, ROOT)
+  registerCommands(scoped, {}, cfg, log, ROOT)
   const gdd = scoped.registered.find((c) => c.name === 'gdd')
-  const result = gdd.handler({ rawInput: '', agent: null, attachments: [], signal: undefined })
+  const result = gdd.handler({ rawInput: '', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
   assert.equal(result.kind, 'error')
   assert.ok(result.text.includes('нет индекса'))
 })
@@ -282,9 +325,9 @@ check('команда /gdd собирает документ и пишет фа�
   writeFileSync(join(dir, 'design/gdd/systems/a.md'), '# Система А\n')
   writeFileSync(join(dir, 'design/gdd/INDEX.md'), '| ID | Файл |\n|---|---|\n| A | `systems/a.md` |\n')
   const scoped = makeScoped()
-  registerCommands(scoped, { workspace: { cwd: dir } }, cfg, log, ROOT)
+  registerCommands(scoped, {}, cfg, log, ROOT)
   const gdd = scoped.registered.find((c) => c.name === 'gdd')
-  const result = gdd.handler({ rawInput: '', agent: null, attachments: [], signal: undefined })
+  const result = gdd.handler({ rawInput: '', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
   assert.equal(result.kind, 'success')
   const out = readFileSync(join(dir, 'design/gdd/GDD.md'), 'utf8')
   assert.ok(out.includes('# Система А'))
@@ -296,20 +339,20 @@ check('команда /gdd --check не пишет файл', () => {
   writeFileSync(join(dir, 'design/gdd/systems/a.md'), '# А\n')
   writeFileSync(join(dir, 'design/gdd/INDEX.md'), '| Файл |\n|---|\n| `systems/a.md` |\n')
   const scoped = makeScoped()
-  registerCommands(scoped, { workspace: { cwd: dir } }, cfg, log, ROOT)
+  registerCommands(scoped, {}, cfg, log, ROOT)
   const gdd = scoped.registered.find((c) => c.name === 'gdd')
-  gdd.handler({ rawInput: '--check', agent: null, attachments: [], signal: undefined })
+  gdd.handler({ rawInput: '--check', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
   assert.equal(existsSync(join(dir, 'design/gdd/GDD.md')), false)
 })
 
 check('команда /session-close --no-commit не трогает git', async () => {
   const dir = tempDir('close-nocommit')
   const scoped = makeScoped()
-  registerCommands(scoped, { workspace: { cwd: dir } }, cfg, log, ROOT)
+  registerCommands(scoped, {}, cfg, log, ROOT)
   const close = scoped.registered.find((c) => c.name === 'session-close')
   const result = await close.handler({
     rawInput: '--no-commit',
-    agent: null,
+    agent: invocationAt(dir).agent,
     attachments: [],
     signal: undefined,
   })
@@ -319,11 +362,11 @@ check('команда /session-close --no-commit не трогает git', async
 
 check('команды не бросают на пустом rawInput и без agent', () => {
   const scoped = makeScoped()
-  registerCommands(scoped, { workspace: { cwd: tmp } }, cfg, log, ROOT)
+  registerCommands(scoped, {}, cfg, log, ROOT)
   for (const command of scoped.registered) {
     const result = command.handler({
       rawInput: '',
-      agent: undefined,
+      agent: invocationAt(tmp).agent,
       attachments: [],
       signal: undefined,
     })
