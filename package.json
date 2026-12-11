@@ -1,9 +1,9 @@
-{
+﻿{
   "name": "dsh-era",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Рабочая среда проекта для DeepSeek Harness: правила, маска инструментов, guards, Godot-слой, документация.",
+  "description": "Р Р°Р±РѕС‡Р°СЏ СЃСЂРµРґР° РїСЂРѕРµРєС‚Р° РґР»СЏ DeepSeek Harness: РїСЂР°РІРёР»Р°, РјР°СЃРєР° РёРЅСЃС‚СЂСѓРјРµРЅС‚РѕРІ, guards, Godot-СЃР»РѕР№, РґРѕРєСѓРјРµРЅС‚Р°С†РёСЏ.",
   "license": "MIT",
   "exports": {
     ".": "./plugin/index.mjs",
