@@ -51,7 +51,7 @@ import { stateFile } from './state.mjs'
 export const name = 'dsh-era'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.4.0'
+const VERSION = '0.5.0'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 

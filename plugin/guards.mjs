@@ -75,6 +75,45 @@ export function invokesGitPush(command) {
   })
 }
 
+/** Программы, которые могут запустить чужой скрипт. */
+const SHELL_HOSTS = /^(pwsh|powershell|bash|sh|node)$/i
+
+/** Имя самого скрипта инициализации: с расширением, не голое слово. */
+const DSGS_INIT_SCRIPT = /^dsgs-init\.(ps1|mjs)$/i
+
+/** Имя файла без кавычек и каталога. */
+function baseName(token) {
+  return token.replace(/^["']|["']$/g, '').replace(/^.*[\\/]/, '')
+}
+
+/**
+ * Запускается ли скрипт инициализации DSGS.
+ *
+ * Проверяется именно запуск: либо первый токен сегмента — сам скрипт
+ * (`& "C:\...\dsgs-init.ps1"`), либо первый токен — оболочка, а среди её
+ * аргументов есть путь к этому скрипту (`pwsh -File ...`).
+ *
+ * Прежняя подстрочная проверка блокировала любое упоминание имени: чтение
+ * самого скилла через `Get-ChildItem ...\skills\dsgs-init` и даже
+ * `node tools/check.mjs --name dsgs-init` считались инициализацией.
+ * Голое слово без расширения запуском не является.
+ */
+export function invokesDsgsInit(command) {
+  return commandSegments(stripCommitMessage(command)).some((segment) => {
+    const tokens = segment
+      .replace(/^&\s*/, '')
+      .trim()
+      .split(/\s+/)
+      .filter((token) => token !== '')
+    if (tokens.length === 0) return false
+
+    const first = baseName(tokens[0])
+    if (DSGS_INIT_SCRIPT.test(first)) return true
+    if (!SHELL_HOSTS.test(first.replace(/\.exe$/i, ''))) return false
+    return tokens.slice(1).some((token) => DSGS_INIT_SCRIPT.test(baseName(token)))
+  })
+}
+
 /** Абсолютный ли путь (Windows или POSIX). */
 export function isAbsolutePath(value) {
   return /^[a-zA-Z]:[\\/]/.test(value) || value.startsWith('\\\\') || value.startsWith('/')
@@ -146,7 +185,8 @@ export function buildGuards(cfg) {
     guards.push((exec) => {
       if (!/^(pwsh|bash)$/.test(exec.name)) return undefined
       const command = shellCommand(exec.arguments)
-      if (!/dsgs-init/i.test(command)) return undefined
+      if (!command) return undefined
+      if (!invokesDsgsInit(command)) return undefined
       return (
         'DSGS заменён плагином dsh-era. Повторная инициализация вернёт удалённые ' +
         'файлы и создаст второй источник правил. Если нужно намеренно — подтвердите у владельца.'

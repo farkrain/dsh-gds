@@ -239,16 +239,6 @@ check('resolveCwd возвращает null без сессии: молчали�
   assert.equal(resolveCwd({ agent: { session: { header: { cwd: '   ' } } } }), null)
 })
 
-check('команда пишет в каталог сессии, а не в каталог процесса', () => {
-  const dir = tempDir('cwd-session')
-  const scoped = makeScoped()
-  registerCommands(scoped, {}, cfg, log, ROOT)
-  const init = scoped.registered.find((c) => c.name === 'init')
-  init.handler(invocationAt(dir))
-  assert.ok(existsSync(join(dir, 'docs/SPEC.md')), 'скелет должен появиться в каталоге сессии')
-  assert.ok(!existsSync(join(process.cwd(), 'docs/SPEC.md')) || dir === process.cwd())
-})
-
 check('без каталога сессии команда отказывается работать', () => {
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
@@ -267,11 +257,11 @@ check('без каталога сессии команда отказывает�
   }
 })
 
-check('registerCommands: регистрирует четыре команды', () => {
+check('registerCommands: регистрирует три команды (init — скилл, а не команда)', () => {
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   const names = scoped.registered.map((c) => c.name).sort()
-  assert.deepEqual(names, ['deploy', 'gdd', 'init', 'session-close'])
+  assert.deepEqual(names, ['deploy', 'gdd', 'session-close'])
 })
 
 check('registerCommands: у каждой есть описание и обработчик', () => {
@@ -299,47 +289,9 @@ check('описания упоминают свои флаги, раз подс�
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   const byName = Object.fromEntries(scoped.registered.map((c) => [c.name, c.description]))
-  assert.ok(byName.init.includes('--from'), 'в описании init нет --from')
   assert.ok(byName.gdd.includes('--check'), 'в описании gdd нет --check')
   assert.ok(byName.deploy.includes('--no-bump'), 'в описании deploy нет --no-bump')
   assert.ok(byName['session-close'].includes('--no-commit'), 'в описании session-close нет --no-commit')
-})
-
-check('команда /init создаёт скелет в рабочем каталоге', () => {
-  const dir = tempDir('init-run')
-  const scoped = makeScoped()
-  registerCommands(scoped, {}, cfg, log, ROOT)
-  const init = scoped.registered.find((c) => c.name === 'init')
-  const result = init.handler({ rawInput: '', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
-  assert.equal(result.kind, 'success')
-  assert.ok(result.text.includes('Создано'))
-  assert.ok(existsSync(join(dir, 'docs/SPEC.md')))
-})
-
-check('команда /init во второй раз сообщает, что уже было', () => {
-  const dir = tempDir('init-again')
-  const scoped = makeScoped()
-  registerCommands(scoped, {}, cfg, log, ROOT)
-  const init = scoped.registered.find((c) => c.name === 'init')
-  init.handler({ rawInput: '', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
-  const second = init.handler({ rawInput: '', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
-  assert.equal(second.kind, 'success')
-  assert.ok(second.text.includes('не тронуто'))
-})
-
-check('команда /init с несуществующим источником возвращает ошибку', () => {
-  const dir = tempDir('init-badfrom')
-  const scoped = makeScoped()
-  registerCommands(scoped, {}, cfg, log, ROOT)
-  const init = scoped.registered.find((c) => c.name === 'init')
-  const result = init.handler({
-    rawInput: '--from E:\\нет-такого-каталога-12345',
-    agent: invocationAt(dir).agent,
-    attachments: [],
-    signal: undefined,
-  })
-  assert.equal(result.kind, 'error')
-  assert.ok(result.text.includes('не найден'))
 })
 
 check('команда /gdd без индекса возвращает ошибку с причиной', () => {

@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const SUITES = ['package.mjs', 'smoke.mjs', 'commands.mjs', 'g1check.mjs']
+const SUITES = ['package.mjs', 'smoke.mjs', 'commands.mjs', 'init-script.mjs', 'g1check.mjs']
 
 let failed = 0
 for (const suite of SUITES) {

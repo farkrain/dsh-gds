@@ -1,0 +1,155 @@
+/**
+ * Тесты скрипта инициализации и точности guard'а DSGS.
+ *
+ * Скрипт запускается как отдельный процесс — ровно так его запускает модель
+ * по инструкции скилла. Каталоги создаются во временной папке.
+ *
+ * Запуск: node tests/init-script.mjs
+ */
+
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { normalizeConfig } from '../plugin/config.mjs'
+import { buildGuards, invokesDsgsInit } from '../plugin/guards.mjs'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+const SCRIPT = join(ROOT, 'tools', 'era-init.mjs')
+
+let failures = 0
+let passed = 0
+function check(label, run) {
+  try {
+    run()
+    passed += 1
+    console.log(`ok   ${label}`)
+  } catch (error) {
+    failures += 1
+    console.log(`FAIL ${label}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+const tmp = mkdtempSync(join(tmpdir(), 'dsh-era-init-'))
+const cleanup = () => rmSync(tmp, { recursive: true, force: true })
+
+function tempDir(name) {
+  const dir = join(tmp, name)
+  mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+/** Запуск скрипта так, как его запускает модель. */
+function runInit(args) {
+  const result = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' })
+  return { code: result.status, out: result.stdout ?? '', err: result.stderr ?? '' }
+}
+
+// ── скрипт ───────────────────────────────────────────────────────────────────
+
+check('скрипт отказывается работать без --target', () => {
+  const result = runInit([])
+  assert.equal(result.code, 2)
+  assert.ok(result.err.includes('Не указан каталог'))
+})
+
+check('скрипт отказывается работать с несуществующим каталогом', () => {
+  const result = runInit(['--target', join(tmp, 'нет-такого')])
+  assert.equal(result.code, 2)
+  assert.ok(result.err.includes('не найден'))
+})
+
+check('--check показывает план и ничего не создаёт', () => {
+  const dir = tempDir('check-only')
+  const result = runInit(['--target', dir, '--check'])
+  assert.equal(result.code, 0)
+  assert.ok(result.out.includes('Проверка без записи'))
+  assert.ok(result.out.includes('Будет создано'))
+  assert.equal(readdirSync(dir).length, 0, 'каталог должен остаться пустым')
+})
+
+check('полный прогон создаёт скелет и отчитывается', () => {
+  const dir = tempDir('full')
+  const result = runInit(['--target', dir])
+  assert.equal(result.code, 0)
+  assert.ok(result.out.includes('Пустая папка'))
+  assert.ok(result.out.includes('Создано: 11'))
+  assert.ok(existsSync(join(dir, 'docs/SPEC.md')))
+  assert.ok(existsSync(join(dir, 'STATE.md')))
+})
+
+check('повторный прогон ничего не перезаписывает', () => {
+  const dir = tempDir('twice')
+  runInit(['--target', dir])
+  writeFileSync(join(dir, 'docs/SPEC.md'), 'моя правка')
+  const result = runInit(['--target', dir])
+  assert.equal(result.code, 0)
+  assert.ok(result.out.includes('Уже было, не тронуто'))
+  assert.equal(readFileSync(join(dir, 'docs/SPEC.md'), 'utf8'), 'моя правка')
+})
+
+check('в существующем проекте скрипт называет его тип', () => {
+  const dir = tempDir('godot')
+  writeFileSync(join(dir, 'project.godot'), '')
+  const result = runInit(['--target', dir])
+  assert.equal(result.code, 0)
+  assert.ok(result.out.includes('Godot'), result.out)
+})
+
+check('импорт копирует слиянием и не перезаписывает', () => {
+  const source = tempDir('src')
+  const target = tempDir('dst')
+  mkdirSync(join(source, 'src'))
+  writeFileSync(join(source, 'src/main.gd'), 'extends Node')
+  writeFileSync(join(source, 'README.md'), 'чужой')
+  writeFileSync(join(target, 'README.md'), 'мой')
+
+  const result = runInit(['--target', target, '--from', source])
+  assert.equal(result.code, 0)
+  assert.ok(result.out.includes('Скопировано файлов: 1'))
+  assert.equal(readFileSync(join(target, 'README.md'), 'utf8'), 'мой')
+  assert.equal(readFileSync(join(target, 'src/main.gd'), 'utf8'), 'extends Node')
+})
+
+// ── guard DSGS ───────────────────────────────────────────────────────────────
+
+check('guard ловит реальный запуск скрипта DSGS', () => {
+  assert.equal(invokesDsgsInit('pwsh -NoProfile -File "C:\\x\\dsgs-init.ps1" -Target .'), true)
+  assert.equal(invokesDsgsInit('powershell -File C:/x/dsgs-init.ps1'), true)
+  assert.equal(invokesDsgsInit('& "C:\\x\\dsgs-init.ps1" -Confirm'), true)
+})
+
+check('guard не срабатывает на упоминание пути (чтение файла)', () => {
+  assert.equal(invokesDsgsInit('Get-ChildItem "C:\\Users\\fark\\.dsh\\skills\\dsgs-init" -Recurse'), false)
+  assert.equal(invokesDsgsInit('Select-String -Path "C:\\x\\dsgs-init.ps1" -Pattern foo'), false)
+  assert.equal(invokesDsgsInit('node tools/check.mjs --name dsgs-init'), false)
+})
+
+check('guard не срабатывает на текст коммита', () => {
+  assert.equal(invokesDsgsInit('git commit -m "убрал dsgs-init из правил"'), false)
+})
+
+check('через сервис guard: чтение пути разрешено, запуск запрещён', () => {
+  const guards = buildGuards(normalizeConfig({ guards: { enabled: true } }))
+  const find = (command) => {
+    for (const guard of guards) {
+      const reason = guard({ name: 'pwsh', arguments: { command } })
+      if (reason !== undefined && reason.includes('DSGS')) return reason
+    }
+    return undefined
+  }
+  assert.equal(find('Get-ChildItem "C:\\Users\\fark\\.dsh\\skills\\dsgs-init"'), undefined)
+  assert.ok(find('pwsh -NoProfile -File "C:\\x\\dsgs-init.ps1" -Target .'))
+})
+
+cleanup()
+
+if (failures > 0) {
+  console.log(`\n${failures} проверок провалено, ${passed} прошло`)
+  process.exitCode = 1
+} else {
+  console.log(`\nвсе проверки прошли: ${passed}`)
+}

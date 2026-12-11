@@ -139,6 +139,20 @@ export function parseArgs(rawInput) {
 }
 
 /**
+ * План создания скелета: что появится и что уже есть. Ничего не пишет —
+ * нужен и для `--check`, и как основа для самой записи.
+ */
+export function planSkeleton(dir) {
+  const create = []
+  const skip = []
+  for (const [target] of SKELETON) {
+    if (existsSync(join(dir, target))) skip.push(target)
+    else create.push(target)
+  }
+  return { create, skip }
+}
+
+/**
  * Создаёт скелет в каталоге. Существующие файлы не трогает.
  * Возвращает список созданного и список пропущенного.
  */
@@ -329,18 +343,27 @@ function tail(text, limit = 1200) {
 /**
  * Регистрирует команды.
  *
+ * ПОЧЕМУ `/init` ЗДЕСЬ НЕТ.
+ * Host-команда выполняется в процессе хоста и не создаёт сообщения модели.
+ * Её результат рисуется карточкой в ленте диалога, а лента совершенно пустой
+ * сессии показывает приветствие — карточка не появляется вовсе. Клиент
+ * показывает уведомление у поля ввода только при ошибке (`runDetached` →
+ * `noticeFor`), поэтому успешная команда в пустой сессии невидима.
+ *
+ * Инициализация нужна именно в пустой папке и новой сессии, то есть ровно там,
+ * где команда молчит. Поэтому она сделана скиллом `init` (user-invocable):
+ * скилл запускает обычный ход модели, и ответ виден всегда. Скрипт
+ * `tools/era-init.mjs` делает ту же детерминированную работу. Так же устроен
+ * штатный dsgs-init.
+ *
+ * Остальные команды запускаются в сессиях с историей, где карточка видна.
+ *
  * ПОЧЕМУ НИ У ОДНОЙ КОМАНДЫ НЕТ `input`.
  * Клиент при объявленном `input` не выполняет команду сразу: он захватывает
  * строку как начало ввода и ждёт аргументы (`if (desc.input !== void 0)
- * return { claim: this.leadingClaim(...) }` в dsh-client-ui-commands). На
- * практике это выглядело так: выбираешь `/init` в меню, нажимаешь Enter с
- * пустым вводом — ничего не происходит.
- *
- * Аргументы при этом не теряются: всё после имени команды приходит в
- * `rawInput` (README dsh-commands: «Everything after the name — including
- * separator whitespace — is the command's rawInput»). Поэтому `/init --from
- * E:\путь` работает без объявленной подсказки, а команда без аргументов
- * запускается с первого Enter. Подсказки по флагам живут в описании.
+ * return { claim: this.leadingClaim(...) }` в dsh-client-ui-commands).
+ * Аргументы при этом и так приходят в `rawInput`, поэтому флаги описаны
+ * в описании команды, а `input` не объявлен.
  *
  * @param scoped контекст с сервисом commands
  * @param ctx контекст плагина (для subprocess и лога)
@@ -350,63 +373,6 @@ function tail(text, limit = 1200) {
  */
 export function registerCommands(scoped, ctx, cfg, log, root) {
   const templatesDir = join(root, 'templates')
-
-  /** `/init` — три ветки из ТЗ §13. */
-  scoped.commands.register({
-    name: 'init',
-    description:
-      'Развернуть структуру проекта: скелет в пустой папке, достройка существующего или импорт чужого (--from <путь>)',
-    handler: (invocation) => {
-      try {
-        const args = parseArgs(invocation.rawInput)
-        const cwd = resolveCwd(invocation)
-        if (cwd === null) return failure(NO_CWD)
-        const target = resolve(cwd)
-
-        // Ветка импорта: копируем чужой проект слиянием.
-        if (args.from !== '') {
-          const fromDir = resolve(args.from)
-          if (!existsSync(fromDir) || !statSync(fromDir).isDirectory()) {
-            return failure(`Каталог-источник не найден: ${fromDir}`)
-          }
-          const resultImport = importProject(fromDir, target)
-          const lines = [
-            `Импорт из ${fromDir} в ${target}`,
-            `Скопировано файлов: ${resultImport.copied.length}`,
-            `Оставлено без изменений (уже были): ${resultImport.kept.length}`,
-          ]
-          if (resultImport.truncated) lines.push('Внимание: достигнут предел файлов, импорт неполный')
-          if (resultImport.copied.length > 0) {
-            lines.push('', 'Скопировано:', ...resultImport.copied.slice(0, 20).map((f) => `  ${f}`))
-            if (resultImport.copied.length > 20) lines.push(`  … и ещё ${resultImport.copied.length - 20}`)
-          }
-          return result(lines.join('\n'))
-        }
-
-        const markers = detectProject(target)
-        const kind = detectKind(target)
-
-        // Ветка «пусто» и «есть проект» — обе достраивают недостающее.
-        const { created, skipped } = buildSkeleton(target, templatesDir)
-        const lines = [
-          markers.length === 0
-            ? `Пустая папка: создаю скелет в ${target}`
-            : `Найден проект${kind === null ? '' : ` (${kind})`}: ${markers.join(', ')}`,
-          '',
-          `Создано: ${created.length}`,
-          ...created.map((f) => `  + ${f}`),
-        ]
-        if (skipped.length > 0) {
-          lines.push(`Уже было, не тронуто: ${skipped.length}`)
-          lines.push(...skipped.map((f) => `  = ${f}`))
-        }
-        lines.push('', 'Дальше: заполните docs/SPEC.md и design/gdd/INDEX.md.')
-        return result(lines.join('\n'))
-      } catch (error) {
-        return failure(`init не выполнен: ${error instanceof Error ? error.message : String(error)}`)
-      }
-    },
-  })
 
   /** `/gdd` — сборка полного документа из фрагментов. */
   scoped.commands.register({
@@ -560,5 +526,5 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
     },
   })
 
-  log.info('команды зарегистрированы: init, gdd, deploy, session-close')
+  log.info('команды зарегистрированы: gdd, deploy, session-close')
 }
