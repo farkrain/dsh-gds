@@ -33,7 +33,7 @@
  *   остальные — не начаты
  */
 
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -53,6 +53,7 @@ const RESERVED_TOOL = 'run_code'
  */
 const DEFAULTS = {
   prompt: { enabled: false, order: 560, maxChars: 8000, source: 'rules/core.md' },
+  skills: { enabled: false },
   tools: { enabled: false, deny: [], trackUsage: false, windowDays: 30 },
   guards: {
     enabled: false,
@@ -110,6 +111,7 @@ export function normalizeConfig(config) {
     Array.isArray(value) ? value.filter((item) => typeof item === 'string') : fallback
 
   const prompt = block(c.prompt, DEFAULTS.prompt)
+  const skills = block(c.skills, DEFAULTS.skills)
   const tools = block(c.tools, DEFAULTS.tools)
   const guards = block(c.guards, DEFAULTS.guards)
   const models = block(c.models, DEFAULTS.models)
@@ -125,6 +127,9 @@ export function normalizeConfig(config) {
       order: num(prompt.order, DEFAULTS.prompt.order),
       maxChars: num(prompt.maxChars, DEFAULTS.prompt.maxChars),
       source: str(prompt.source, DEFAULTS.prompt.source),
+    },
+    skills: {
+      enabled: bool(skills.enabled, DEFAULTS.skills.enabled),
     },
     tools: {
       enabled: bool(tools.enabled, DEFAULTS.tools.enabled),
@@ -194,6 +199,15 @@ function makeLogger(ctx) {
       if (sink && typeof sink[level] === 'function') sink[level](`[dsh-era] ${message}`)
     } catch {
       /* логирование не имеет права ломать плагин */
+    }
+    // Дубль в файл: журнал приложения недоступен извне процесса, а при
+    // разборе «почему модуль не смонтировался» нужен именно он.
+    try {
+      const file = join(ROOT, 'state', 'plugin.log')
+      mkdirSync(dirname(file), { recursive: true })
+      appendFileSync(file, `${new Date().toISOString()} ${level} ${message}\n`, 'utf8')
+    } catch {
+      /* диагностика не имеет права ломать плагин */
     }
   }
   return { info: write('info'), warn: write('warn'), error: write('error'), debug: write('debug') }
@@ -444,6 +458,92 @@ export function buildGuards(cfg, log) {
   return guards
 }
 
+/**
+ * Регистрирует скиллы из каталога skills/.
+ *
+ * Зачем свои: исходные скиллы приходят от сторонних плагинов, которые мы
+ * отключаем ради их внедрённого промта (китайский, чужая машина). Копировать
+ * их текст нельзя — он вернёт то же противоречие. Поэтому скиллы написаны
+ * на русском под этот проект.
+ */
+function registerSkills(ctx, log, skillsDir) {
+  let entries
+  try {
+    entries = readdirSync(skillsDir, { withFileTypes: true })
+  } catch (error) {
+    log.warn(`каталог скиллов не прочитан: ${error instanceof Error ? error.message : String(error)}`)
+    return
+  }
+
+  const registered = []
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    const file = join(skillsDir, entry.name, 'SKILL.md')
+    let text
+    try {
+      text = readFileSync(file, 'utf8')
+    } catch {
+      continue
+    }
+
+    const parsed = parseSkillFile(text)
+    if (!parsed) {
+      log.warn(`скилл ${entry.name} пропущен: нет frontmatter с name/description`)
+      continue
+    }
+
+    try {
+      ctx.skills.register({
+        name: parsed.name,
+        description: parsed.description,
+        ...(parsed.whenToUse === undefined ? {} : { whenToUse: parsed.whenToUse }),
+        content: parsed.content,
+        source: 'bundled',
+        path: file,
+        invocation: { modelInvocable: true, userInvocable: true },
+      })
+      registered.push(parsed.name)
+    } catch (error) {
+      log.warn(`скилл ${entry.name} не зарегистрирован: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  if (registered.length > 0) log.info(`скиллы зарегистрированы: ${registered.join(', ')}`)
+}
+
+/**
+ * Разбирает файл скилла: frontmatter между --- и тело.
+ * Поддерживает только простые пары `key: value` — этого достаточно, а
+ * зависимость на полноценный YAML-парсер плагину недоступна.
+ */
+function parseSkillFile(text) {
+  const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/)
+  if (!match) return null
+  const [, frontmatter, body] = match
+
+  const fields = {}
+  for (const line of frontmatter.split(/\r?\n/)) {
+    const pair = line.match(/^([a-zA-Z][\w-]*):\s*(.*)$/)
+    if (!pair) continue
+    let value = pair[2].trim()
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1)
+    }
+    fields[pair[1]] = value
+  }
+
+  if (!fields.name || !fields.description) return null
+  return {
+    name: fields.name,
+    description: fields.description,
+    whenToUse: fields.whenToUse,
+    content: body.trim(),
+  }
+}
+
 export function apply(ctx, config) {
   const log = makeLogger(ctx)
   const cfg = normalizeConfig(config)
@@ -480,6 +580,20 @@ export function apply(ctx, config) {
         text,
       })
       log.info(`секция промта смонтирована: ${text.length} символов, order=${cfg.prompt.order}`)
+    })
+  })
+
+  mount('skills', () => {
+    if (!cfg.skills.enabled) {
+      log.info('модуль skills выключен конфигурацией')
+      return
+    }
+    ctx.inject(['skills'], (scoped) => {
+      if (!scoped.skills || typeof scoped.skills.register !== 'function') {
+        log.warn('сервис skills недоступен: скиллы не зарегистрированы')
+        return
+      }
+      registerSkills(scoped, log, join(ROOT, 'skills'))
     })
   })
 

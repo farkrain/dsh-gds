@@ -48,6 +48,15 @@ function makeCtx() {
         }
         ctx.toolScope = scope
       }
+      if (services.includes('skills')) {
+        scope.skills = {
+          register: (skill) => {
+            ctx.registeredSkills = ctx.registeredSkills ?? []
+            ctx.registeredSkills.push(skill)
+            return () => {}
+          },
+        }
+      }
       factory(scope)
     },
     on(event, handler, options) {
@@ -162,6 +171,41 @@ check('сбой systemPrompt не отменяет логирование и н�
   }
   apply(ctx, { prompt: { enabled: true } })
   assert.ok(ctx.lines.some(([level]) => level === 'error'))
+})
+
+// ── скиллы ───────────────────────────────────────────────────────────────────
+
+check('skills.enabled: скилл godot-workflow зарегистрирован', () => {
+  const ctx = makeCtx()
+  apply(ctx, { skills: { enabled: true } })
+  assert.ok(ctx.registeredSkills && ctx.registeredSkills.length >= 1)
+  const skill = ctx.registeredSkills.find((s) => s.name === 'godot-workflow')
+  assert.ok(skill, 'ожидался скилл godot-workflow')
+  assert.ok(skill.description.length > 40)
+  assert.ok(skill.content.length > 500)
+  assert.equal(skill.invocation.modelInvocable, true)
+  assert.equal(skill.source, 'bundled')
+})
+
+check('skills.enabled: скилл не содержит китайских иероглифов', () => {
+  const ctx = makeCtx()
+  apply(ctx, { skills: { enabled: true } })
+  for (const skill of ctx.registeredSkills) {
+    assert.ok(
+      !/[\u4e00-\u9fff]/.test(skill.content),
+      `в скилле ${skill.name} остался китайский текст`,
+    )
+    assert.ok(
+      !/\/home\/atlaslinux/.test(skill.content),
+      `в скилле ${skill.name} остался путь чужой машины`,
+    )
+  }
+})
+
+check('skills.enabled: false ничего не регистрирует', () => {
+  const ctx = makeCtx()
+  apply(ctx, { skills: { enabled: false } })
+  assert.equal(ctx.registeredSkills, undefined)
 })
 
 // ── маска инструментов ───────────────────────────────────────────────────────
