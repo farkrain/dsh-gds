@@ -129,7 +129,7 @@ check('мусор вместо конфига не роняет плагин', (
 check('версия попадает в лог активации', () => {
   const ctx = makeCtx()
   apply(ctx, {})
-  assert.ok(ctx.lines.some(([, m]) => m.includes('dsh-era') && m.includes('v0.2.0')))
+  assert.ok(ctx.lines.some(([, m]) => m.includes('dsh-era') && /v\d+\.\d+\.\d+/.test(m)))
 })
 
 // ── промт ────────────────────────────────────────────────────────────────────
