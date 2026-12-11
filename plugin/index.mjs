@@ -6,6 +6,7 @@
  * свой Godot-слой, документация, спринт, асинхронный режим.
  *
  * ТЗ: docs/SPEC-dsh-era-plugin.md (v3, 2026-12-11).
+ * API DSH: docs/NOTES.md — типы проверены по исходникам 0.2.2-rc.3.
  *
  * Принципы реализации:
  *  1. Плагин НИКОГДА не бросает исключение при активации: ошибка одного модуля
@@ -24,9 +25,12 @@
  * проверка типов делаются в normalizeConfig(). Это же решение выбрано в
  * соседнем локальном бандле dsh-remote-gateway.
  *
- * Состояние: задача 1 из §17 ТЗ — скелет, конфигурация, установка.
- * Реализовано: активация, разбор конфигурации, чтение ядра правил, секция промта
- * (выключена по умолчанию). Маска инструментов — задача 3, guards — задача 5.
+ * Состояние по задачам §17 ТЗ:
+ *   1 — скелет, конфигурация, установка: готово
+ *   2 — типы ToolRestriction/ToolGuard: готово (docs/NOTES.md)
+ *   3 — маска инструментов + учёт частоты: готово
+ *   5 — guards G1–G7 + журнал: готово
+ *   остальные — не начаты
  */
 
 import { readFileSync } from 'node:fs'
@@ -35,10 +39,13 @@ import { fileURLToPath } from 'node:url'
 
 export const name = 'dsh-era'
 
-/** Версия для лога активации; дублирует package.json намеренно (плагин не читает свой манифест). */
-const VERSION = '0.1.0'
+/** Версия для лога активации; дублирует package.json намеренно. */
+const VERSION = '0.2.0'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+
+/** Инструмент PTC-режима: restrict() отказывается его принимать. */
+const RESERVED_TOOL = 'run_code'
 
 /**
  * Значения по умолчанию — безопасные: при пустом config плагин ничего не меняет
@@ -88,11 +95,10 @@ const DEFAULTS = {
 
 /**
  * Приводит конфигурацию к предсказуемому виду: каждый блок существует, каждое
- * поле имеет значение нужного типа. Неизвестные поля сохраняются — их читают
- * модули, которых ещё нет (маска, guards, спринт).
+ * поле имеет значение нужного типа.
  */
-function normalizeConfig(config) {
-  const c = config && typeof config === 'object' ? config : {}
+export function normalizeConfig(config) {
+  const c = config && typeof config === 'object' && !Array.isArray(config) ? config : {}
   const block = (value, fallback) => {
     const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
     return { ...fallback, ...source }
@@ -122,7 +128,7 @@ function normalizeConfig(config) {
     },
     tools: {
       enabled: bool(tools.enabled, DEFAULTS.tools.enabled),
-      deny: list(tools.deny, DEFAULTS.tools.deny),
+      deny: list(tools.deny, DEFAULTS.tools.deny).filter((item) => item !== RESERVED_TOOL),
       trackUsage: bool(tools.trackUsage, DEFAULTS.tools.trackUsage),
       windowDays: num(tools.windowDays, DEFAULTS.tools.windowDays),
     },
@@ -213,6 +219,190 @@ function readCoreText(relativePath, log) {
   }
 }
 
+// ── guards ───────────────────────────────────────────────────────────────────
+
+/** Строковое значение аргумента или пустая строка. */
+function argString(args, key) {
+  if (!args || typeof args !== 'object') return ''
+  const value = args[key]
+  return typeof value === 'string' ? value : ''
+}
+
+/** Все строковые значения аргументов — для поиска подстроки в любом поле. */
+function argStrings(args) {
+  if (!args || typeof args !== 'object') return []
+  const out = []
+  for (const value of Object.values(args)) {
+    if (typeof value === 'string') out.push(value)
+    else if (Array.isArray(value)) {
+      for (const item of value) if (typeof item === 'string') out.push(item)
+    }
+  }
+  return out
+}
+
+/** Команда shell, если она есть в аргументах. */
+function shellCommand(args) {
+  return argString(args, 'command') || argString(args, 'script') || argString(args, 'cmd')
+}
+
+/**
+ * Убирает текст сообщения коммита из команды.
+ *
+ * Зачем: guard G1 ищет слово godot, а сообщение коммита — это данные, а не
+ * команда. Без этой очистки `git commit -m "чиню godot"` блокируется как
+ * запуск движка. Проверено на практике: первый же коммит плагина попал в
+ * запрет именно так.
+ */
+function stripCommitMessage(command) {
+  return command
+    .replace(/(-m|--message)(\s*=\s*|\s+)("[^"]*"|'[^']*')/gi, '$1 ""')
+    .replace(/(--message=)("[^"]*"|'[^']*')/gi, '$1""')
+}
+
+/** Делит команду на простые команды по разделителям shell. */
+function commandSegments(command) {
+  return command
+    .split(/\r?\n|;|&&|\|\||\|/)
+    .map((segment) => segment.trim())
+    .filter((segment) => segment !== '')
+}
+
+/**
+ * Первое слово сегмента — то, что реально запускается.
+ * Понимает `& cmd`, `Start-Process cmd`, кавычки и пути.
+ */
+function firstToken(segment) {
+  let text = segment.replace(/^&\s*/, '').trim()
+  const startProcess = text.match(/^start-process\s+(.+)$/i)
+  if (startProcess) text = startProcess[1].trim()
+  const quoted = text.match(/^"([^"]+)"|^'([^']+)'|^(\S+)/)
+  if (!quoted) return ''
+  return quoted[1] ?? quoted[2] ?? quoted[3] ?? ''
+}
+
+/** Похоже ли слово на запуск Godot (имя файла, а не упоминание). */
+function looksLikeGodot(token) {
+  const base = token.replace(/^.*[\\/]/, '')
+  return /^godot(\.exe)?$/i.test(base) || /^godot_v[^\\/]*\.exe$/i.test(base)
+}
+
+/** Есть ли в команде реальный запуск Godot. */
+function invokesGodot(command) {
+  return commandSegments(command).some((segment) => looksLikeGodot(firstToken(segment)))
+}
+
+/** Есть ли в команде реальный `git push`. */
+function invokesGitPush(command) {
+  return commandSegments(command).some((segment) => {
+    const tokens = segment.replace(/^&\s*/, '').trim().split(/\s+/)
+    return /^git(\.exe)?$/i.test(tokens[0] ?? '') && /^push$/i.test(tokens[1] ?? '')
+  })
+}
+
+/** Абсолютный ли путь (Windows или POSIX). */
+function isAbsolutePath(value) {
+  return /^[a-zA-Z]:[\\/]/.test(value) || value.startsWith('\\\\') || value.startsWith('/')
+}
+
+/**
+ * Собирает список включённых запретов. Каждый — чистая функция
+ * (execution) => reason | undefined, чтобы её можно было проверить тестом
+ * без поднятия всего плагина.
+ */
+export function buildGuards(cfg, log) {
+  const g = cfg.guards
+  const guards = []
+
+  if (g.godotInShell) {
+    guards.push((exec) => {
+      if (!/^(pwsh|bash)$/.test(exec.name)) return undefined
+      const command = shellCommand(exec.arguments)
+      if (!command) return undefined
+      if (!invokesGodot(stripCommitMessage(command))) return undefined
+      return (
+        'Запуск Godot из shell запрещён: песочница блокирует запись user://, ' +
+        'процесс падает с signal 11. Используйте инструменты godot_* ' +
+        '(godot_run, godot_headless, godot_screenshot).'
+      )
+    })
+  }
+
+  if (g.relativeGodotPath) {
+    guards.push((exec) => {
+      if (!exec.name.startsWith('godot_')) return undefined
+      const path = argString(exec.arguments, 'project_path')
+      if (path === '' || isAbsolutePath(path)) return undefined
+      return (
+        `Относительный project_path "${path}" даёт пустой вывод и exit_code -1. ` +
+        'Передайте абсолютный путь к каталогу с project.godot.'
+      )
+    })
+  }
+
+  if (g.gitPush) {
+    guards.push((exec) => {
+      if (!/^(pwsh|bash)$/.test(exec.name)) return undefined
+      const command = shellCommand(exec.arguments)
+      if (!command) return undefined
+      if (!invokesGitPush(stripCommitMessage(command))) return undefined
+      return (
+        'Пуш защищённой ветки требует разрешения владельца. ' +
+        'Попросите подтверждение, затем повторите вызов.'
+      )
+    })
+  }
+
+  if (g.migrateAlpha) {
+    guards.push((exec) => {
+      if (!/^(pwsh|bash)$/.test(exec.name)) return undefined
+      const command = shellCommand(exec.arguments)
+      if (!command) return undefined
+      if (!/era_alpha/i.test(command)) return undefined
+      if (!/migrate|rollback/i.test(command)) return undefined
+      return (
+        'Миграции и откат на era_alpha запрещены: это игровые данные, ' +
+        'откат схемы их уничтожит. Используйте era_test.'
+      )
+    })
+  }
+
+  if (g.dsgsInit) {
+    guards.push((exec) => {
+      if (!/^(pwsh|bash)$/.test(exec.name)) return undefined
+      const command = shellCommand(exec.arguments)
+      if (!/dsgs-init/i.test(command)) return undefined
+      return (
+        'DSGS заменён плагином dsh-era. Повторная инициализация вернёт удалённые ' +
+        'файлы и создаст второй источник правил. Если нужно намеренно — подтвердите у владельца.'
+      )
+    })
+  }
+
+  if (g.archiveWrite) {
+    guards.push((exec) => {
+      if (!/^(write|edit)$/.test(exec.name)) return undefined
+      const path = argString(exec.arguments, 'file_path')
+      if (!/[\\/]\.archive[\\/]/i.test(path) && !/[\\/]\.archive$/i.test(path)) return undefined
+      return 'Архив неизменяем: содержимое .archive/ хранится как есть.'
+    })
+  }
+
+  if (g.codeWithoutPlan) {
+    guards.push((exec) => {
+      if (!/^(write|edit)$/.test(exec.name)) return undefined
+      const path = argString(exec.arguments, 'file_path')
+      if (!/([\\/](src|server|proto)[\\/])/i.test(path)) return undefined
+      return (
+        'Перед правкой кода покажите по-русски, что изменится, и получите «да». ' +
+        'Сначала описание — потом код.'
+      )
+    })
+  }
+
+  return guards
+}
+
 export function apply(ctx, config) {
   const log = makeLogger(ctx)
   const cfg = normalizeConfig(config)
@@ -252,13 +442,60 @@ export function apply(ctx, config) {
     })
   })
 
+  // Учёт частоты: имя инструмента → счётчик за время жизни процесса.
+  const usage = new Map()
+  mount('usage', () => {
+    if (!cfg.tools.enabled || !cfg.tools.trackUsage) return
+    // tools/result отдаёт (exec, result) и фильтруется по scope агента
+    // (dsh-tools/src/events.ts:49). global: true обязателен, иначе вызовы
+    // агентов не дойдут до слушателя плагина.
+    ctx.on(
+      'tools/result',
+      (exec) => {
+        try {
+          const name = exec && typeof exec === 'object' ? exec.name : undefined
+          if (typeof name === 'string') usage.set(name, (usage.get(name) ?? 0) + 1)
+        } catch {
+          /* наблюдение не имеет права мешать */
+        }
+      },
+      { global: true },
+    )
+    log.info('учёт частоты включён')
+  })
+
   mount('tools', () => {
     if (!cfg.tools.enabled) {
       log.info('модуль tools выключен конфигурацией')
       return
     }
-    // Задача 3 ТЗ: маска через agent.ctx.tools.restrict() в agent/created.
-    log.info(`модуль tools запрошен, скрыть: ${cfg.tools.deny.join(', ') || '(пусто)'}`)
+    if (cfg.tools.deny.length === 0) {
+      log.info('модуль tools включён, но список deny пуст')
+      return
+    }
+
+    // agent/created диспатчится через scope-носитель агента, поэтому слушатель
+    // помечен global: маска должна применяться к каждому агенту, включая
+    // суб-агентов и агентов, изолированных по сервисам.
+    ctx.on(
+      'agent/created',
+      ({ agent }) => {
+        try {
+          const scoped = agent && agent.ctx ? agent.ctx : null
+          if (!scoped || !scoped.tools || typeof scoped.tools.restrict !== 'function') {
+            log.warn('agent.ctx.tools.restrict недоступен: маска не применена')
+            return
+          }
+          applyRestriction(scoped, cfg.tools.deny, log)
+        } catch (error) {
+          log.error(
+            `маска инструментов не применена: ${error instanceof Error ? error.message : String(error)}`,
+          )
+        }
+      },
+      { global: true },
+    )
+    log.info(`маска включена, скрыть: ${cfg.tools.deny.join(', ')}`)
   })
 
   mount('guards', () => {
@@ -266,9 +503,61 @@ export function apply(ctx, config) {
       log.info('модуль guards выключен конфигурацией')
       return
     }
-    // Задача 5 ТЗ: ctx.tools.guard() для G1–G7.
-    log.info('модуль guards запрошен (реализация — задача 5)')
+    const guards = buildGuards(cfg, log)
+    if (guards.length === 0) {
+      log.info('модуль guards включён, но все запреты выключены')
+      return
+    }
+
+    ctx.inject(['tools'], (scoped) => {
+      if (!scoped.tools || typeof scoped.tools.guard !== 'function') {
+        log.warn('сервис tools недоступен: guards не зарегистрированы')
+        return
+      }
+      for (const guard of guards) {
+        scoped.tools.guard((exec) => {
+          try {
+            return guard(exec)
+          } catch {
+            return undefined
+          }
+        })
+      }
+      log.info(`guards зарегистрированы: ${guards.length}`)
+    })
   })
 
   log.info(`активирован v${VERSION}`)
+}
+
+/**
+ * Применяет маску к контексту агента.
+ *
+ * restrict() бросает на неизвестном имени и перечисляет известные. Поэтому:
+ * сначала пробуем весь список, при отказе — по одному, чтобы одна опечатка
+ * в конфиге не отменила всю маску.
+ */
+function applyRestriction(scoped, deny, log) {
+  try {
+    scoped.tools.restrict({ deny })
+    return
+  } catch (error) {
+    log.warn(
+      `маска целиком отклонена (${error instanceof Error ? error.message : String(error)}); ` +
+        'применяю по одному',
+    )
+  }
+
+  let applied = 0
+  for (const toolName of deny) {
+    try {
+      scoped.tools.restrict({ deny: [toolName] })
+      applied += 1
+    } catch (error) {
+      log.warn(
+        `инструмент "${toolName}" не скрыт: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+  }
+  log.info(`маска применена частично: ${applied} из ${deny.length}`)
 }
