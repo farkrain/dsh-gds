@@ -1,0 +1,135 @@
+/**
+ * Проверка целостности пакета: манифест, локаль, патч, кодировка.
+ *
+ * Зачем отдельный файл: смоук-тест проверяет логику, а этот — то, из-за чего
+ * плагин вообще не загрузится. Один раз уже случилось: PowerShell записал
+ * package.json с BOM, и DSH показал пакет как `missing` с ошибкой
+ * «Unexpected token '﻿'», а плагин молча не активировался.
+ *
+ * Запуск: node tests/package.mjs
+ */
+
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+
+let failures = 0
+let passed = 0
+function check(label, run) {
+  try {
+    run()
+    passed += 1
+    console.log(`ok   ${label}`)
+  } catch (error) {
+    failures += 1
+    console.log(`FAIL ${label}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/** Все текстовые файлы пакета, кроме .git и state. */
+function textFiles(dir, acc = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === '.git' || entry.name === 'state' || entry.name === 'node_modules') continue
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) textFiles(full, acc)
+    else if (/\.(mjs|js|json|md|ya?ml|svg)$/.test(entry.name)) acc.push(full)
+  }
+  return acc
+}
+
+const files = textFiles(ROOT)
+
+check('в пакете есть файлы для проверки', () => {
+  assert.ok(files.length >= 10, `найдено ${files.length}`)
+})
+
+check('ни один текстовый файл не начинается с BOM', () => {
+  for (const file of files) {
+    const bytes = readFileSync(file)
+    const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
+    assert.ok(!bom, `BOM в ${relative(ROOT, file)}`)
+  }
+})
+
+check('ни один файл не содержит CRLF', () => {
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8')
+    assert.ok(!text.includes('\r\n'), `CRLF в ${relative(ROOT, file)}`)
+  }
+})
+
+check('все файлы заканчиваются переводом строки', () => {
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8')
+    assert.ok(text.endsWith('\n'), `нет завершающего LF: ${relative(ROOT, file)}`)
+  }
+})
+
+check('package.json читается и содержит нужные поля', () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+  assert.equal(pkg.name, 'dsh-era')
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/)
+  assert.equal(pkg.type, 'module')
+  assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
+  assert.ok(pkg.files.includes('skills/'), 'каталог skills должен попадать в пакет')
+  assert.ok(pkg.files.includes('rules/'), 'каталог rules должен попадать в пакет')
+})
+
+check('кириллица в манифесте читается, а не превращена в мохнатость', () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+  assert.ok(pkg.description.includes('Рабочая среда'), 'описание повреждено')
+  assert.ok(!pkg.description.includes('Р°'), 'описание в мохнатости')
+})
+
+check('локаль ru и en описывают плагин', () => {
+  const ru = JSON.parse(readFileSync(join(ROOT, 'locale/ru.json'), 'utf8'))
+  const en = JSON.parse(readFileSync(join(ROOT, 'locale/en.json'), 'utf8'))
+  assert.ok(ru.meta.title.length > 3)
+  assert.ok(ru.meta.description.length > 20)
+  assert.ok(en.meta.title.length > 3)
+  assert.ok(en.meta.description.length > 20)
+})
+
+check('подробная страница плагина существует', () => {
+  const detail = join(ROOT, 'docs/DETAIL.md')
+  assert.ok(statSync(detail).size > 500)
+})
+
+check('иконка существует и является SVG', () => {
+  const icon = readFileSync(join(ROOT, 'icon.svg'), 'utf8')
+  assert.ok(icon.includes('<svg'))
+})
+
+check('патч профиля описывает одну строку dsh-era', () => {
+  const patch = readFileSync(join(ROOT, 'cordis.patch.yml'), 'utf8')
+  assert.ok(patch.includes('id: dsh-era'))
+  assert.ok(patch.includes('name: dsh-era'))
+})
+
+check('ядро правил не пусто и укладывается в лимит', () => {
+  const text = readFileSync(join(ROOT, 'rules/core.md'), 'utf8').trim()
+  assert.ok(text.length > 500, 'ядро подозрительно короткое')
+  assert.ok(text.length <= 8000, `ядро ${text.length} символов — больше лимита 8000`)
+})
+
+check('скилл godot-workflow на русском и без чужих путей', () => {
+  const text = readFileSync(join(ROOT, 'skills/godot-workflow/SKILL.md'), 'utf8')
+  assert.ok(text.includes('Рабочий процесс'))
+  assert.ok(!/[\u4e00-\u9fff]/.test(text), 'в скилле китайский текст')
+  assert.ok(!text.includes('/home/atlaslinux'), 'в скилле путь чужой машины')
+})
+
+check('в коде нет забытых console.log', () => {
+  const code = readFileSync(join(ROOT, 'plugin/index.mjs'), 'utf8')
+  assert.ok(!code.includes('console.log('), 'в плагине остался console.log')
+})
+
+if (failures > 0) {
+  console.log(`\n${failures} проверок провалено, ${passed} прошло`)
+  process.exitCode = 1
+} else {
+  console.log(`\nвсе проверки прошли: ${passed}`)
+}
