@@ -26,6 +26,10 @@ import {
 } from '../plugin/commands.mjs'
 import { normalizeConfig } from '../plugin/config.mjs'
 
+// Тесты не должны попадать в боевой журнал плагина: там нужны только
+// настоящие активации, иначе разбор утопает в чужих строках.
+process.env.DSH_ERA_LOG = 'off'
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const TEMPLATES = join(ROOT, 'templates')
 
@@ -229,9 +233,38 @@ check('resolveCwd берёт каталог из сессии, а не из пр
   assert.equal(resolveCwd(invocationAt('E:\\Проект')), 'E:\\Проект')
 })
 
-check('resolveCwd откатывается на process.cwd без сессии', () => {
-  assert.equal(resolveCwd({}), process.cwd())
-  assert.equal(resolveCwd({ agent: {} }), process.cwd())
+check('resolveCwd возвращает null без сессии: молчаливого отката нет', () => {
+  assert.equal(resolveCwd({}), null)
+  assert.equal(resolveCwd({ agent: {} }), null)
+  assert.equal(resolveCwd({ agent: { session: { header: { cwd: '   ' } } } }), null)
+})
+
+check('команда пишет в каталог сессии, а не в каталог процесса', () => {
+  const dir = tempDir('cwd-session')
+  const scoped = makeScoped()
+  registerCommands(scoped, {}, cfg, log, ROOT)
+  const init = scoped.registered.find((c) => c.name === 'init')
+  init.handler(invocationAt(dir))
+  assert.ok(existsSync(join(dir, 'docs/SPEC.md')), 'скелет должен появиться в каталоге сессии')
+  assert.ok(!existsSync(join(process.cwd(), 'docs/SPEC.md')) || dir === process.cwd())
+})
+
+check('без каталога сессии команда отказывается работать', () => {
+  const scoped = makeScoped()
+  registerCommands(scoped, {}, cfg, log, ROOT)
+  for (const command of scoped.registered) {
+    const outcome = command.handler({
+      commandId: 't',
+      agent: {},
+      rawInput: '',
+      attachments: [],
+      signal: undefined,
+    })
+    const settled = outcome && typeof outcome.then === 'function' ? null : outcome
+    if (settled === null) continue // /deploy и /session-close асинхронны, проверяются ниже
+    assert.equal(settled.kind, 'error', `${command.name} должен отказать`)
+    assert.ok(settled.text.includes('рабочий каталог'), `${command.name}: ${settled.text}`)
+  }
 })
 
 check('registerCommands: регистрирует четыре команды', () => {

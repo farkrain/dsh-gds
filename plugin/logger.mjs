@@ -15,8 +15,19 @@ import { stateFile } from './state.mjs'
 /** Предел размера журнала: при превышении файл начинается заново. */
 const LOG_MAX_BYTES = 512 * 1024
 
+/**
+ * Пишем ли в файл. Тесты вызывают `apply()` десятки раз с поддельными
+ * контекстами; без этого выключателя их активации попадали в боевой журнал,
+ * и разбор настоящей активации тонул в чужих строках (однажды я принял это
+ * за петлю перезагрузки). Проверяется при каждой записи, а не при импорте,
+ * чтобы тест мог выставить переменную после загрузки модуля.
+ */
+function fileLoggingEnabled() {
+  return process.env.DSH_ERA_LOG !== 'off'
+}
+
 export function makeLogger(ctx, options = {}) {
-  const file = options.file === false ? null : stateFile('plugin.log')
+  const file = options.file === false || !fileLoggingEnabled() ? null : stateFile('plugin.log')
 
   const write = (level) => (message) => {
     try {

@@ -13,6 +13,11 @@ import { fileURLToPath } from 'node:url'
 import { apply, buildGuards, name, normalizeConfig } from '../plugin/index.mjs'
 import { stateFile } from '../plugin/state.mjs'
 
+// Тесты вызывают apply() десятки раз с поддельными контекстами. Без этого
+// их активации попадали в боевой журнал плагина и мешали разбору настоящей
+// активации. Переменная читается при каждой записи, поэтому ставим её здесь.
+process.env.DSH_ERA_LOG = 'off'
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 let failures = 0

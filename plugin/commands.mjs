@@ -70,19 +70,28 @@ function failure(text) {
 }
 
 /**
- * Рабочий каталог сессии.
+ * Рабочий каталог сессии. `null` — каталог определить не удалось.
  *
  * Источник — `agent.session.header.cwd`: абсолютный каталог, в котором сессия
  * создана (`dsh-session/src/types.ts:106`). Брать `process.cwd()` нельзя: это
  * каталог процесса DSH, а не проекта, и `/init` создал бы структуру не там.
- * Сервис `workspace` тоже не годится — он может отсутствовать в композиции.
+ * Сервис `workspace` тоже не годится — он может отсутствовать в композиции
+ * (в живом процессе это давало `cannot get property "workspace" without inject`).
+ *
+ * Молчаливого отката нет намеренно: команда, которая пишет файлы, лучше
+ * остановится с объяснением, чем создаст структуру в каталоге установки DSH.
  */
 export function resolveCwd(invocation) {
   const agent = invocation && invocation.agent ? invocation.agent : null
   const header = agent && agent.session && agent.session.header ? agent.session.header : null
-  const cwd = header && typeof header.cwd === 'string' ? header.cwd : ''
-  return cwd === '' ? process.cwd() : cwd
+  const cwd = header && typeof header.cwd === 'string' ? header.cwd.trim() : ''
+  return cwd === '' ? null : cwd
 }
+
+/** Текст отказа, когда каталог сессии неизвестен. */
+const NO_CWD =
+  'Не удалось определить рабочий каталог сессии. Команда пишет файлы, ' +
+  'поэтому наугад не выполняется. Откройте проект как рабочую папку и повторите.'
 
 /** Есть ли в каталоге признаки проекта. */
 export function detectProject(dir) {
@@ -351,6 +360,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
       try {
         const args = parseArgs(invocation.rawInput)
         const cwd = resolveCwd(invocation)
+        if (cwd === null) return failure(NO_CWD)
         const target = resolve(cwd)
 
         // Ветка импорта: копируем чужой проект слиянием.
@@ -406,6 +416,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
       try {
         const args = parseArgs(invocation.rawInput)
         const cwd = resolveCwd(invocation)
+        if (cwd === null) return failure(NO_CWD)
         const docsRoot = resolve(cwd, cfg.docs.root)
         const built = buildGdd(docsRoot)
 
@@ -450,6 +461,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
       try {
         const args = parseArgs(invocation.rawInput)
         const cwd = resolveCwd(invocation)
+        if (cwd === null) return failure(NO_CWD)
         const steps = []
 
         const bumpScript = join(cwd, 'tools', 'bump-version.mjs')
@@ -499,6 +511,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
       try {
         const args = parseArgs(invocation.rawInput)
         const cwd = resolveCwd(invocation)
+        if (cwd === null) return failure(NO_CWD)
         const steps = []
         const now = new Date().toISOString().slice(0, 10)
 
