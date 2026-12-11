@@ -11,9 +11,15 @@
  * Модули:
  *   config.mjs   значения по умолчанию и нормализация
  *   logger.mjs   консоль + файл state/plugin.log
+ *   state.mjs    состояние вне пакета (иначе HMR перезагружает плагин)
  *   guards.mjs   машинные запреты и разбор команд
  *   skills.mjs   регистрация скиллов из skills/
- *   commands.mjs /init, /gdd, /deploy, /session-close
+ *   commands.mjs /gdd, /deploy, /session-close
+ *   docs.mjs     фрагменты, сборка GDD, проверка расхождений
+ *   pdf.mjs      печать PDF через Chromium
+ *
+ * Инициализация проекта — скилл `init` + tools/era-init.mjs: host-команда
+ * не видна в пустой сессии, а инициализация нужна именно там.
  *
  * Принципы:
  *  1. Плагин НИКОГДА не бросает при активации: сбой модуля логируется и
@@ -32,8 +38,9 @@
  *   3 — маска инструментов + учёт частоты: готово
  *   4 — секция правил: готово
  *   5 — guards G1–G6 + журнал: готово
- *   6 — скиллы: 1 из 5 (godot-workflow)
- *   7 — команды: готово (4 команды)
+ *   6 — скиллы: 2 из 5 (godot-workflow, init)
+ *   7 — команды: готово (3 команды; инициализация стала скиллом)
+ *   8 — документация: сборка GDD, PDF, проверка расхождений: готово
  *   остальные — не начаты
  */
 
@@ -51,7 +58,7 @@ import { stateFile } from './state.mjs'
 export const name = 'dsh-era'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.5.0'
+const VERSION = '0.6.0'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 

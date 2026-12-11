@@ -35,9 +35,9 @@ const TEMPLATES = join(ROOT, 'templates')
 
 let failures = 0
 let passed = 0
-function check(label, run) {
+async function check(label, run) {
   try {
-    run()
+    await run()
     passed += 1
     console.log(`ok   ${label}`)
   } catch (error) {
@@ -57,21 +57,21 @@ function tempDir(name) {
 
 // ── разбор аргументов ────────────────────────────────────────────────────────
 
-check('parseArgs: пустой ввод', () => {
+await check('parseArgs: пустой ввод', () => {
   assert.deepEqual(parseArgs(''), { from: '', positional: '', flags: [] })
   assert.deepEqual(parseArgs(undefined), { from: '', positional: '', flags: [] })
 })
 
-check('parseArgs: --from с путём', () => {
+await check('parseArgs: --from с путём', () => {
   const args = parseArgs('--from E:\\Other\\Project')
   assert.equal(args.from, 'E:\\Other\\Project')
 })
 
-check('parseArgs: --from=путь', () => {
+await check('parseArgs: --from=путь', () => {
   assert.equal(parseArgs('--from=/tmp/x').from, '/tmp/x')
 })
 
-check('parseArgs: флаги и позиционный', () => {
+await check('parseArgs: флаги и позиционный', () => {
   const args = parseArgs('--check --no-bump что-то')
   assert.deepEqual(args.flags, ['--check', '--no-bump'])
   assert.equal(args.positional, 'что-то')
@@ -79,11 +79,11 @@ check('parseArgs: флаги и позиционный', () => {
 
 // ── определение проекта ──────────────────────────────────────────────────────
 
-check('detectProject: пустая папка — маркеров нет', () => {
+await check('detectProject: пустая папка — маркеров нет', () => {
   assert.deepEqual(detectProject(tempDir('empty')), [])
 })
 
-check('detectProject: находит package.json и src', () => {
+await check('detectProject: находит package.json и src', () => {
   const dir = tempDir('node-proj')
   writeFileSync(join(dir, 'package.json'), '{}')
   mkdirSync(join(dir, 'src'))
@@ -92,19 +92,19 @@ check('detectProject: находит package.json и src', () => {
   assert.ok(markers.includes('src'))
 })
 
-check('detectKind: Godot по project.godot', () => {
+await check('detectKind: Godot по project.godot', () => {
   const dir = tempDir('godot-proj')
   writeFileSync(join(dir, 'project.godot'), '')
   assert.equal(detectKind(dir), 'Godot')
 })
 
-check('detectKind: неизвестный проект — null', () => {
+await check('detectKind: неизвестный проект — null', () => {
   assert.equal(detectKind(tempDir('unknown-proj')), null)
 })
 
 // ── скелет ───────────────────────────────────────────────────────────────────
 
-check('buildSkeleton: создаёт структуру из шаблонов', () => {
+await check('buildSkeleton: создаёт структуру из шаблонов', () => {
   const dir = tempDir('skeleton')
   const { created, skipped } = buildSkeleton(dir, TEMPLATES)
   assert.equal(skipped.length, 0)
@@ -116,7 +116,7 @@ check('buildSkeleton: создаёт структуру из шаблонов', 
   assert.ok(spec.includes('Что строим'))
 })
 
-check('buildSkeleton: повторный запуск ничего не перезаписывает', () => {
+await check('buildSkeleton: повторный запуск ничего не перезаписывает', () => {
   const dir = tempDir('skeleton-twice')
   buildSkeleton(dir, TEMPLATES)
   writeFileSync(join(dir, 'docs/SPEC.md'), 'моя правка')
@@ -128,7 +128,7 @@ check('buildSkeleton: повторный запуск ничего не пере
 
 // ── импорт ───────────────────────────────────────────────────────────────────
 
-check('importProject: копирует файлы слиянием, не перезаписывая', () => {
+await check('importProject: копирует файлы слиянием, не перезаписывая', () => {
   const source = tempDir('import-src')
   const target = tempDir('import-dst')
   mkdirSync(join(source, 'src'))
@@ -143,7 +143,7 @@ check('importProject: копирует файлы слиянием, не пер�
   assert.equal(readFileSync(join(target, 'src/main.gd'), 'utf8'), 'extends Node')
 })
 
-check('importProject: пропускает .git и node_modules', () => {
+await check('importProject: пропускает .git и node_modules', () => {
   const source = tempDir('import-skip-src')
   const target = tempDir('import-skip-dst')
   mkdirSync(join(source, '.git'))
@@ -158,7 +158,7 @@ check('importProject: пропускает .git и node_modules', () => {
 
 // ── сборка GDD ───────────────────────────────────────────────────────────────
 
-check('buildGdd: собирает фрагменты в порядке индекса', () => {
+await check('buildGdd: собирает фрагменты в порядке индекса', () => {
   const dir = tempDir('gdd')
   mkdirSync(join(dir, 'systems'))
   writeFileSync(join(dir, 'systems/a.md'), '---\nid: A\n---\n# Первый\n')
@@ -177,13 +177,13 @@ check('buildGdd: собирает фрагменты в порядке инде�
   assert.ok(built.text.indexOf('# Первый') < built.text.indexOf('# Второй'))
 })
 
-check('buildGdd: нет индекса — понятная причина', () => {
+await check('buildGdd: нет индекса — понятная причина', () => {
   const built = buildGdd(tempDir('gdd-empty'))
   assert.equal(built.ok, false)
   assert.ok(built.reason.includes('нет индекса'))
 })
 
-check('buildGdd: отсутствующие файлы попадают в missing', () => {
+await check('buildGdd: отсутствующие файлы попадают в missing', () => {
   const dir = tempDir('gdd-missing')
   writeFileSync(join(dir, 'INDEX.md'), '| ID | Файл |\n|---|---|\n| A | `systems/none.md` |\n')
   const built = buildGdd(dir)
@@ -191,7 +191,7 @@ check('buildGdd: отсутствующие файлы попадают в missi
   assert.deepEqual(built.missing, ['systems/none.md'])
 })
 
-check('buildGdd: сам INDEX и GDD не попадают в список фрагментов', () => {
+await check('buildGdd: сам INDEX и GDD не попадают в список фрагментов', () => {
   const dir = tempDir('gdd-self')
   writeFileSync(join(dir, 'INDEX.md'), '| Файл |\n|---|\n| `INDEX.md` |\n| `GDD.md` |\n')
   const built = buildGdd(dir)
@@ -229,17 +229,17 @@ function invocationAt(cwd, rawInput = '') {
 const cfg = normalizeConfig({ commands: { enabled: true } })
 const log = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
 
-check('resolveCwd берёт каталог из сессии, а не из процесса', () => {
+await check('resolveCwd берёт каталог из сессии, а не из процесса', () => {
   assert.equal(resolveCwd(invocationAt('E:\\Проект')), 'E:\\Проект')
 })
 
-check('resolveCwd возвращает null без сессии: молчаливого отката нет', () => {
+await check('resolveCwd возвращает null без сессии: молчаливого отката нет', () => {
   assert.equal(resolveCwd({}), null)
   assert.equal(resolveCwd({ agent: {} }), null)
   assert.equal(resolveCwd({ agent: { session: { header: { cwd: '   ' } } } }), null)
 })
 
-check('без каталога сессии команда отказывается работать', () => {
+await check('без каталога сессии команда отказывается работать', () => {
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   for (const command of scoped.registered) {
@@ -257,14 +257,14 @@ check('без каталога сессии команда отказывает�
   }
 })
 
-check('registerCommands: регистрирует три команды (init — скилл, а не команда)', () => {
+await check('registerCommands: регистрирует три команды (init — скилл, а не команда)', () => {
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   const names = scoped.registered.map((c) => c.name).sort()
   assert.deepEqual(names, ['deploy', 'gdd', 'session-close'])
 })
 
-check('registerCommands: у каждой есть описание и обработчик', () => {
+await check('registerCommands: у каждой есть описание и обработчик', () => {
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   for (const command of scoped.registered) {
@@ -273,7 +273,7 @@ check('registerCommands: у каждой есть описание и обраб
   }
 })
 
-check('ни у одной команды нет input: иначе клиент ждёт аргументы вместо запуска', () => {
+await check('ни у одной команды нет input: иначе клиент ждёт аргументы вместо запуска', () => {
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   for (const command of scoped.registered) {
@@ -285,7 +285,7 @@ check('ни у одной команды нет input: иначе клиент �
   }
 })
 
-check('описания упоминают свои флаги, раз подсказок нет', () => {
+await check('описания упоминают свои флаги, раз подсказок нет', () => {
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   const byName = Object.fromEntries(scoped.registered.map((c) => [c.name, c.description]))
@@ -294,43 +294,44 @@ check('описания упоминают свои флаги, раз подс�
   assert.ok(byName['session-close'].includes('--no-commit'), 'в описании session-close нет --no-commit')
 })
 
-check('команда /gdd без индекса возвращает ошибку с причиной', () => {
+await check('команда /gdd без каталога документации возвращает ошибку с причиной', async () => {
   const dir = tempDir('gdd-run-empty')
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   const gdd = scoped.registered.find((c) => c.name === 'gdd')
-  const result = gdd.handler({ rawInput: '', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
+  const result = await gdd.handler({ rawInput: '', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
   assert.equal(result.kind, 'error')
-  assert.ok(result.text.includes('нет индекса'))
+  assert.ok(result.text.includes('Нет каталога документации'), result.text)
 })
 
-check('команда /gdd собирает документ и пишет файл', () => {
+await check('команда /gdd собирает документ и пишет файл', async () => {
   const dir = tempDir('gdd-run')
   mkdirSync(join(dir, 'design/gdd/systems'), { recursive: true })
-  writeFileSync(join(dir, 'design/gdd/systems/a.md'), '# Система А\n')
-  writeFileSync(join(dir, 'design/gdd/INDEX.md'), '| ID | Файл |\n|---|---|\n| A | `systems/a.md` |\n')
+  writeFileSync(join(dir, 'design/gdd/systems/a.md'), '---\nid: SYS-A\ntitle: Система А\nstatus: actual\nkind: system\n---\n\n# Система А\n')
+  writeFileSync(join(dir, 'design/gdd/INDEX.md'), '| ID | Название | Файл |\n|---|---|---|\n| SYS-A | Система А | `systems/a.md` |\n')
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   const gdd = scoped.registered.find((c) => c.name === 'gdd')
-  const result = gdd.handler({ rawInput: '', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
-  assert.equal(result.kind, 'success')
+  const result = await gdd.handler({ rawInput: '', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
+  assert.equal(result.kind, 'success', result.text)
   const out = readFileSync(join(dir, 'design/gdd/GDD.md'), 'utf8')
   assert.ok(out.includes('# Система А'))
+  assert.ok(!out.includes('id: SYS-A'), 'frontmatter не должен попадать в сборку')
 })
 
-check('команда /gdd --check не пишет файл', () => {
+await check('команда /gdd --check не пишет файл', async () => {
   const dir = tempDir('gdd-check')
   mkdirSync(join(dir, 'design/gdd/systems'), { recursive: true })
-  writeFileSync(join(dir, 'design/gdd/systems/a.md'), '# А\n')
-  writeFileSync(join(dir, 'design/gdd/INDEX.md'), '| Файл |\n|---|\n| `systems/a.md` |\n')
+  writeFileSync(join(dir, 'design/gdd/systems/a.md'), '---\nid: SYS-A\ntitle: А\n---\n\n# А\n')
+  writeFileSync(join(dir, 'design/gdd/INDEX.md'), '| ID | Файл |\n|---|---|\n| SYS-A | `systems/a.md` |\n')
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   const gdd = scoped.registered.find((c) => c.name === 'gdd')
-  gdd.handler({ rawInput: '--check', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
+  await gdd.handler({ rawInput: '--check', agent: invocationAt(dir).agent, attachments: [], signal: undefined })
   assert.equal(existsSync(join(dir, 'design/gdd/GDD.md')), false)
 })
 
-check('команда /session-close --no-commit не трогает git', async () => {
+await check('команда /session-close --no-commit не трогает git', async () => {
   const dir = tempDir('close-nocommit')
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
@@ -345,7 +346,7 @@ check('команда /session-close --no-commit не трогает git', async
   assert.ok(result.text.includes('пропущен'))
 })
 
-check('команды не бросают на пустом rawInput и без agent', () => {
+await check('команды не бросают на пустом rawInput и без agent', () => {
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   for (const command of scoped.registered) {

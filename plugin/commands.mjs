@@ -18,10 +18,15 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+
+import { buildGdd, checkDocs, renderDocument } from './docs.mjs'
+import { findBrowser, printArguments } from './pdf.mjs'
 
 /** Признаки того, что в каталоге уже есть проект. */
 const PROJECT_MARKERS = [
@@ -81,8 +86,7 @@ function failure(text) {
  * Молчаливого отката нет намеренно: команда, которая пишет файлы, лучше
  * остановится с объяснением, чем создаст структуру в каталоге установки DSH.
  */
-export function resolveCwd(invocation) {
-  const agent = invocation && invocation.agent ? invocation.agent : null
+export function resolveCwd(invocation) {  const agent = invocation && invocation.agent ? invocation.agent : null
   const header = agent && agent.session && agent.session.header ? agent.session.header : null
   const cwd = header && typeof header.cwd === 'string' ? header.cwd.trim() : ''
   return cwd === '' ? null : cwd
@@ -236,56 +240,6 @@ export function importProject(fromDir, toDir, options = {}) {
   return { copied, kept, truncated: seen > limit }
 }
 
-/**
- * Собирает GDD из фрагментов.
- *
- * Порядок берётся из INDEX.md: строки таблиц вида `| ID | Название | Файл | ... |`.
- * Frontmatter и служебные пометки вырезаются, перелинковка не добавляется —
- * результат читается как один непрерывный документ.
- */
-export function buildGdd(docsRoot) {
-  const indexPath = join(docsRoot, 'INDEX.md')
-  if (!existsSync(indexPath)) {
-    return { ok: false, reason: `нет индекса: ${indexPath}` }
-  }
-
-  const index = readFileSync(indexPath, 'utf8')
-  const files = []
-  for (const line of index.split(/\r?\n/)) {
-    if (!line.startsWith('|')) continue
-    const cells = line.split('|').map((cell) => cell.trim())
-    // Ищем ячейку, похожую на путь к markdown-фрагменту.
-    for (const cell of cells) {
-      const match = cell.match(/`?([\w./-]+\.md)`?/)
-      if (!match) continue
-      const candidate = match[1]
-      if (candidate === 'INDEX.md' || candidate === 'GDD.md') continue
-      if (!files.includes(candidate)) files.push(candidate)
-      break
-    }
-  }
-
-  const parts = []
-  const missing = []
-  for (const relative of files) {
-    const full = join(docsRoot, relative)
-    if (!existsSync(full)) {
-      missing.push(relative)
-      continue
-    }
-    const raw = readFileSync(full, 'utf8')
-    const body = raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim()
-    parts.push(body)
-  }
-
-  if (parts.length === 0) {
-    return { ok: false, reason: 'в индексе нет существующих фрагментов', missing }
-  }
-
-  const text = `${parts.join('\n\n---\n\n')}\n`
-  return { ok: true, text, count: parts.length, missing }
-}
-
 /** Запускает команду через сервис subprocess. Возвращает код и вывод. */
 async function runCommand(ctx, argv, cwd, timeoutMs = 600000) {
   const subprocess = ctx && ctx.subprocess ? ctx.subprocess : null
@@ -374,29 +328,51 @@ function tail(text, limit = 1200) {
 export function registerCommands(scoped, ctx, cfg, log, root) {
   const templatesDir = join(root, 'templates')
 
-  /** `/gdd` — сборка полного документа из фрагментов. */
+  /** `/gdd` — проверка расхождений и сборка полного документа. */
   scoped.commands.register({
     name: 'gdd',
-    description: 'Собрать GDD из фрагментов в один документ; --check — только проверить, без записи',
-    handler: (invocation) => {
+    description:
+      'Проверить документацию и собрать GDD из фрагментов; --check — только проверка, без записи',
+    handler: async (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
         const cwd = resolveCwd(invocation)
         if (cwd === null) return failure(NO_CWD)
         const docsRoot = resolve(cwd, cfg.docs.root)
-        const built = buildGdd(docsRoot)
 
-        if (!built.ok) {
+        if (!existsSync(docsRoot)) {
           return failure(
-            `Сборка не выполнена: ${built.reason}\n` +
-              `Ожидается ${cfg.docs.index} с таблицами, где указаны файлы фрагментов.`,
+            `Нет каталога документации: ${docsRoot}\n` +
+              'Разверните структуру: скилл init или node tools/era-init.mjs --target <каталог>',
           )
         }
 
-        const lines = [`Собрано фрагментов: ${built.count}`]
+        // Сначала расхождения: собирать документ с битыми ссылками незачем.
+        const check = checkDocs(docsRoot)
+        const errors = check.findings.filter((item) => item.level === 'error')
+        const lines = [
+          `Фрагментов в индексе: ${check.stats.indexed ?? 0}`,
+          `На диске: ${check.stats.onDisk ?? 0}`,
+          `Уникальных ID: ${check.stats.ids ?? 0}`,
+        ]
+
+        if (errors.length > 0) {
+          lines.push('', `Ошибок: ${errors.length} — сборка невозможна`)
+          lines.push(...errors.slice(0, 15).map((item) => `  ${item.where}: ${item.message}`))
+          if (errors.length > 15) lines.push(`  … и ещё ${errors.length - 15}`)
+          lines.push('', 'Подробный отчёт: node tools/gdd-check.mjs')
+          return failure(lines.join('\n'))
+        }
+
+        const built = buildGdd(docsRoot)
+        if (!built.ok) {
+          return failure(`Сборка не выполнена: ${built.reason}\nОжидается ${cfg.docs.index}.`)
+        }
+
+        lines.push('', `Собрано фрагментов: ${built.count}`)
         if (built.missing.length > 0) {
-          lines.push(`Отсутствуют (указаны в индексе, но нет файлов): ${built.missing.length}`)
-          lines.push(...built.missing.map((f) => `  ? ${f}`))
+          lines.push(`Отсутствуют: ${built.missing.length}`)
+          lines.push(...built.missing.map((file) => `  ? ${file}`))
         }
 
         if (args.flags.includes('--check')) {
@@ -408,9 +384,46 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
         mkdirSync(dirname(outPath), { recursive: true })
         writeFileSync(outPath, built.text, 'utf8')
         lines.push('', `Записано: ${outPath} (${built.text.length} символов)`)
-        if (cfg.docs.pdf) {
-          lines.push('PDF: сборка требует отдельного шага (задача 8).')
+
+        if (!cfg.docs.pdf) {
+          lines.push('PDF: выключен конфигурацией (docs.pdf: false)')
+          return result(lines.join('\n'))
         }
+
+        const browser = findBrowser()
+        if (browser === null) {
+          lines.push('PDF: браузер не найден (Edge или Chrome) — документ собран только в markdown')
+          return result(lines.join('\n'))
+        }
+
+        const htmlPath = join(tmpdir(), `era-gdd-print-${process.pid}.html`)
+        const pdfPath = join(dirname(outPath), 'GDD.pdf')
+        writeFileSync(htmlPath, renderDocument('GDD', built.text), 'utf8')
+
+        const run = await runCommand(
+          ctx,
+          [browser, ...printArguments(htmlPath, pdfPath)],
+          cwd,
+          120000,
+        )
+        try {
+          rmSync(htmlPath, { force: true })
+        } catch {
+          /* временный файл в системном каталоге — не ошибка сборки */
+        }
+        if (existsSync(pdfPath)) {
+          lines.push(`PDF: ${pdfPath}`)
+        } else {
+          const detail = (run.stderr || run.stdout || run.reason || '').trim().slice(0, 200)
+          lines.push(`PDF: не создан${detail === '' ? '' : ` — ${detail}`}`)
+        }
+
+        if (check.findings.length > 0) {
+          lines.push('', `Предупреждений: ${check.findings.length}`)
+          lines.push(...check.findings.slice(0, 10).map((item) => `  ${item.where}: ${item.message}`))
+          if (check.findings.length > 10) lines.push(`  … и ещё ${check.findings.length - 10}`)
+        }
+
         return result(lines.join('\n'))
       } catch (error) {
         return failure(`gdd не выполнен: ${error instanceof Error ? error.message : String(error)}`)
@@ -528,3 +541,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
 
   log.info('команды зарегистрированы: gdd, deploy, session-close')
 }
+
+// Сборка и проверка документации живут в docs.mjs; здесь только реэкспорт,
+// чтобы старые вызовы продолжали работать и не было второго источника истины.
+export { buildGdd, checkDocs, listFragments, parseFrontmatter, readIndex } from './docs.mjs'
