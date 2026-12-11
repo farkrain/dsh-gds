@@ -32,7 +32,7 @@ import {
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 function parseArgs(argv) {
-  const out = { target: '', from: '', check: false }
+  const out = { target: '', from: '', check: false, quiet: false }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--target' || arg === '-Target') {
@@ -55,6 +55,10 @@ function parseArgs(argv) {
     }
     if (arg === '--check' || arg === '-Check') {
       out.check = true
+      continue
+    }
+    if (arg === '--quiet' || arg === '-Quiet' || arg === '-q') {
+      out.quiet = true
     }
   }
   return out
@@ -107,6 +111,14 @@ function main() {
   }
 
   const { created, skipped } = buildSkeleton(target, join(ROOT, 'templates'))
+
+  // --quiet: только итог, без списков. Нужен, когда скрипт вызывает скилл
+  // и модель сама пересказывает результат.
+  if (args.quiet) {
+    console.log(`Каталог: ${target}`)
+    console.log(`Создано: ${created.length}, уже было: ${skipped.length}`)
+    return 0
+  }
 
   console.log(
     markers.length === 0

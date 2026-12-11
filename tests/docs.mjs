@@ -25,6 +25,7 @@ import {
   stripServiceSections,
 } from '../plugin/docs.mjs'
 import { findBrowser, printArguments } from '../plugin/pdf.mjs'
+import { runWithChildProcess } from '../plugin/commands.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -368,6 +369,25 @@ await check('printArguments: печать в файл без колонтиту�
   assert.ok(args.includes('--no-pdf-header-footer'))
   assert.ok(args.includes('--print-to-pdf=C:\\tmp\\doc.pdf'))
   assert.ok(args.some((arg) => arg.startsWith('file:///C:/tmp/doc.html')))
+})
+
+await check('runWithChildProcess работает без сервиса subprocess', () => {
+  const result = runWithChildProcess([process.execPath, '-e', 'console.log("ok")'], process.cwd(), 30000)
+  assert.equal(result.ok, true, JSON.stringify(result))
+  assert.equal(result.exitCode, 0)
+  assert.ok(result.stdout.includes('ok'))
+})
+
+await check('runWithChildProcess сообщает о ненайденной программе', () => {
+  const result = runWithChildProcess(['нет-такой-программы-12345'], process.cwd(), 10000)
+  assert.equal(result.ok, false)
+  assert.ok(result.reason.includes('не найдена'), result.reason)
+})
+
+await check('runWithChildProcess возвращает код неуспеха', () => {
+  const result = runWithChildProcess([process.execPath, '-e', 'process.exit(3)'], process.cwd(), 30000)
+  assert.equal(result.ok, false)
+  assert.equal(result.exitCode, 3)
 })
 
 // ── шаблон проекта ───────────────────────────────────────────────────────────

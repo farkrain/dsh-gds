@@ -12,6 +12,7 @@
  *  3. Всё, что не найдено в проекте, называется вслух, а не игнорируется.
  */
 
+import { spawnSync } from 'node:child_process'
 import {
   copyFileSync,
   existsSync,
@@ -240,10 +241,22 @@ export function importProject(fromDir, toDir, options = {}) {
   return { copied, kept, truncated: seen > limit }
 }
 
-/** Запускает команду через сервис subprocess. Возвращает код и вывод. */
+/**
+ * Запускает программу и возвращает код и вывод.
+ *
+ * Два пути, и это намеренно:
+ *   1. Сервис `ctx.subprocess` хоста — штатный способ, если он смонтирован.
+ *   2. `spawnSync` из node:child_process — плагин живёт в процессе Node, этот
+ *      путь доступен всегда.
+ *
+ * Второй появился после живого прогона: `ctx.subprocess` в композиции может
+ * отсутствовать, и тогда PDF молча не собирался («сервис subprocess
+ * недоступен»). Команда, которая обещает собрать документ, не должна зависеть
+ * от того, смонтирован ли необязательный сервис.
+ */
 async function runCommand(ctx, argv, cwd, timeoutMs = 600000) {
   const subprocess = ctx && ctx.subprocess ? ctx.subprocess : null
-  if (!subprocess) return { ok: false, reason: 'сервис subprocess недоступен' }
+  if (subprocess === null) return runWithChildProcess(argv, cwd, timeoutMs)
 
   let executable
   try {
@@ -292,6 +305,36 @@ function tail(text, limit = 1200) {
   const value = typeof text === 'string' ? text.trim() : ''
   if (value.length <= limit) return value
   return `…${value.slice(-limit)}`
+}
+
+/**
+ * Запасной запуск без сервиса subprocess: прямой вызов из процесса Node.
+ * Синхронный, потому что альтернативы вне сервиса нет, а команда и так
+ * выполняется в отдельном ходе.
+ */
+export function runWithChildProcess(argv, cwd, timeoutMs = 600000) {
+  const result = spawnSync(argv[0], argv.slice(1), {
+    cwd,
+    encoding: 'utf8',
+    timeout: timeoutMs,
+    maxBuffer: 8 * 1024 * 1024,
+    windowsHide: true,
+  })
+  if (result.error !== undefined && result.error !== null) {
+    const code = result.error.code ?? ''
+    const reason =
+      code === 'ENOENT'
+        ? `программа "${argv[0]}" не найдена`
+        : `${result.error.message}${code === '' ? '' : ` (${code})`}`
+    return { ok: false, reason, exitCode: null, stdout: '', stderr: '' }
+  }
+  const exitCode = result.status ?? null
+  return {
+    ok: exitCode === 0,
+    exitCode,
+    stdout: result.stdout ?? '',
+    stderr: result.stderr ?? '',
+  }
 }
 
 /**

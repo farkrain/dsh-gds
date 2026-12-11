@@ -91,6 +91,15 @@ check('повторный прогон ничего не перезаписыв�
   assert.equal(readFileSync(join(dir, 'docs/SPEC.md'), 'utf8'), 'моя правка')
 })
 
+check('--quiet печатает только итог, без списков', () => {
+  const dir = tempDir('quiet')
+  const result = runInit(['--target', dir, '--quiet'])
+  assert.equal(result.code, 0)
+  assert.ok(result.out.includes('Создано: 11'), result.out)
+  assert.ok(!result.out.includes('+ docs/SPEC.md'), 'список файлов печататься не должен')
+  assert.ok(existsSync(join(dir, 'docs/SPEC.md')))
+})
+
 check('в существующем проекте скрипт называет его тип', () => {
   const dir = tempDir('godot')
   writeFileSync(join(dir, 'project.godot'), '')
