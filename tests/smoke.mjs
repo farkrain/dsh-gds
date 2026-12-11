@@ -7,8 +7,13 @@
 
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { apply, buildGuards, name, normalizeConfig } from '../plugin/index.mjs'
+import { stateFile } from '../plugin/state.mjs'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 let failures = 0
 let passed = 0
@@ -420,8 +425,8 @@ check('guard, вернувший причину, отдаёт её модели'
   assert.ok(typeof reason === 'string' && reason.length > 10)
 })
 
-check('журнал срабатываний пишется рядом с плагином', () => {
-  const journalPath = new URL('../state/guard-denials.json', import.meta.url)
+check('журнал срабатываний пишется вне пакета (иначе HMR перезагружает плагин)', () => {
+  const journalPath = stateFile('guard-denials.json')
   if (existsSync(journalPath)) rmSync(journalPath)
 
   const ctx = makeCtx()
@@ -430,6 +435,8 @@ check('журнал срабатываний пишется рядом с пла
   first({ name: 'pwsh', arguments: { command: 'godot --headless' } })
 
   assert.ok(existsSync(journalPath), 'журнал должен существовать после отказа')
+  // Журнал не должен лежать внутри пакета: запись в пакет вызывает HMR-петлю.
+  assert.ok(!journalPath.startsWith(ROOT), 'журнал не должен быть внутри пакета')
   const entries = JSON.parse(readFileSync(journalPath, 'utf8'))
   assert.ok(Array.isArray(entries) && entries.length >= 1)
   assert.equal(entries.at(-1).tool, 'pwsh')

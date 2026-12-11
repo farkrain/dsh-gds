@@ -1,0 +1,158 @@
+/**
+ * Конфигурация плагина: значения по умолчанию и нормализация.
+ *
+ * Схема `Config` намеренно не объявляется: связанный бандл не видит
+ * `@deepseek-ai/schemastery`, а загрузчик вызывает схему как функцию.
+ * Поэтому значения по умолчанию и проверка типов живут здесь.
+ *
+ * Принцип: при пустом config плагин ничего не меняет в поведении сессии.
+ * Каждый модуль включается отдельным флагом.
+ */
+
+/** Инструмент PTC-режима: restrict() отказывается его принимать. */
+export const RESERVED_TOOL = 'run_code'
+
+export const DEFAULTS = {
+  prompt: { enabled: false, order: 560, maxChars: 8000, source: 'rules/core.md' },
+  skills: { enabled: false },
+  commands: { enabled: false },
+  tools: { enabled: false, deny: [], trackUsage: false, windowDays: 30 },
+  guards: {
+    enabled: false,
+    godotInShell: true,
+    relativeGodotPath: true,
+    gitPush: true,
+    migrateAlpha: true,
+    dsgsInit: true,
+    archiveWrite: true,
+    codeWithoutPlan: false,
+  },
+  writeMode: 'free',
+  ownZones: [],
+  questions: 'gui',
+  asyncMode: 'always',
+  commit: 'onSessionClose',
+  deploy: 'ask',
+  stop: 'checkpoint',
+  models: {
+    director: '',
+    executor: '',
+    reviewer: 'same',
+    localFirst: true,
+    autoStartServer: true,
+    stopBeforeBuild: true,
+  },
+  godot: { projectPath: '', executable: '', mcpReady: true },
+  docs: {
+    root: 'design/gdd',
+    index: 'design/gdd/INDEX.md',
+    build: 'design/gdd/GDD.md',
+    pdf: true,
+    buildOnSessionClose: true,
+    readerAgent: false,
+  },
+  sprint: { file: 'production/roadmap.yaml', pendingFile: 'docs/DECISIONS-PENDING.md' },
+  memory: { journal: '.agents/journal', state: 'STATE.md', plan: 'docs/PLAN.md' },
+  init: { skeleton: true, importMerge: true },
+}
+
+/**
+ * Приводит конфигурацию к предсказуемому виду: каждый блок существует, каждое
+ * поле имеет значение нужного типа. Неизвестные поля сохраняются.
+ */
+export function normalizeConfig(config) {
+  const c = config && typeof config === 'object' && !Array.isArray(config) ? config : {}
+  const block = (value, fallback) => {
+    const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+    return { ...fallback, ...source }
+  }
+  const num = (value, fallback) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback)
+  const str = (value, fallback) => (typeof value === 'string' ? value : fallback)
+  const bool = (value, fallback) => (typeof value === 'boolean' ? value : fallback)
+  const list = (value, fallback) =>
+    Array.isArray(value) ? value.filter((item) => typeof item === 'string') : fallback
+
+  const prompt = block(c.prompt, DEFAULTS.prompt)
+  const skills = block(c.skills, DEFAULTS.skills)
+  const commands = block(c.commands, DEFAULTS.commands)
+  const tools = block(c.tools, DEFAULTS.tools)
+  const guards = block(c.guards, DEFAULTS.guards)
+  const models = block(c.models, DEFAULTS.models)
+  const godot = block(c.godot, DEFAULTS.godot)
+  const docs = block(c.docs, DEFAULTS.docs)
+  const sprint = block(c.sprint, DEFAULTS.sprint)
+  const memory = block(c.memory, DEFAULTS.memory)
+  const init = block(c.init, DEFAULTS.init)
+
+  return {
+    prompt: {
+      enabled: bool(prompt.enabled, DEFAULTS.prompt.enabled),
+      order: num(prompt.order, DEFAULTS.prompt.order),
+      maxChars: num(prompt.maxChars, DEFAULTS.prompt.maxChars),
+      source: str(prompt.source, DEFAULTS.prompt.source),
+    },
+    skills: {
+      enabled: bool(skills.enabled, DEFAULTS.skills.enabled),
+    },
+    commands: {
+      enabled: bool(commands.enabled, DEFAULTS.commands.enabled),
+    },
+    tools: {
+      enabled: bool(tools.enabled, DEFAULTS.tools.enabled),
+      deny: list(tools.deny, DEFAULTS.tools.deny).filter((item) => item !== RESERVED_TOOL),
+      trackUsage: bool(tools.trackUsage, DEFAULTS.tools.trackUsage),
+      windowDays: num(tools.windowDays, DEFAULTS.tools.windowDays),
+    },
+    guards: {
+      enabled: bool(guards.enabled, DEFAULTS.guards.enabled),
+      godotInShell: bool(guards.godotInShell, DEFAULTS.guards.godotInShell),
+      relativeGodotPath: bool(guards.relativeGodotPath, DEFAULTS.guards.relativeGodotPath),
+      gitPush: bool(guards.gitPush, DEFAULTS.guards.gitPush),
+      migrateAlpha: bool(guards.migrateAlpha, DEFAULTS.guards.migrateAlpha),
+      dsgsInit: bool(guards.dsgsInit, DEFAULTS.guards.dsgsInit),
+      archiveWrite: bool(guards.archiveWrite, DEFAULTS.guards.archiveWrite),
+      codeWithoutPlan: bool(guards.codeWithoutPlan, DEFAULTS.guards.codeWithoutPlan),
+    },
+    writeMode: str(c.writeMode, DEFAULTS.writeMode),
+    ownZones: list(c.ownZones, DEFAULTS.ownZones),
+    questions: str(c.questions, DEFAULTS.questions),
+    asyncMode: str(c.asyncMode, DEFAULTS.asyncMode),
+    commit: str(c.commit, DEFAULTS.commit),
+    deploy: str(c.deploy, DEFAULTS.deploy),
+    stop: str(c.stop, DEFAULTS.stop),
+    models: {
+      director: str(models.director, DEFAULTS.models.director),
+      executor: str(models.executor, DEFAULTS.models.executor),
+      reviewer: str(models.reviewer, DEFAULTS.models.reviewer),
+      localFirst: bool(models.localFirst, DEFAULTS.models.localFirst),
+      autoStartServer: bool(models.autoStartServer, DEFAULTS.models.autoStartServer),
+      stopBeforeBuild: bool(models.stopBeforeBuild, DEFAULTS.models.stopBeforeBuild),
+    },
+    godot: {
+      projectPath: str(godot.projectPath, DEFAULTS.godot.projectPath),
+      executable: str(godot.executable, DEFAULTS.godot.executable),
+      mcpReady: bool(godot.mcpReady, DEFAULTS.godot.mcpReady),
+    },
+    docs: {
+      root: str(docs.root, DEFAULTS.docs.root),
+      index: str(docs.index, DEFAULTS.docs.index),
+      build: str(docs.build, DEFAULTS.docs.build),
+      pdf: bool(docs.pdf, DEFAULTS.docs.pdf),
+      buildOnSessionClose: bool(docs.buildOnSessionClose, DEFAULTS.docs.buildOnSessionClose),
+      readerAgent: bool(docs.readerAgent, DEFAULTS.docs.readerAgent),
+    },
+    sprint: {
+      file: str(sprint.file, DEFAULTS.sprint.file),
+      pendingFile: str(sprint.pendingFile, DEFAULTS.sprint.pendingFile),
+    },
+    memory: {
+      journal: str(memory.journal, DEFAULTS.memory.journal),
+      state: str(memory.state, DEFAULTS.memory.state),
+      plan: str(memory.plan, DEFAULTS.memory.plan),
+    },
+    init: {
+      skeleton: bool(init.skeleton, DEFAULTS.init.skeleton),
+      importMerge: bool(init.importMerge, DEFAULTS.init.importMerge),
+    },
+  }
+}

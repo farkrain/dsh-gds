@@ -1,0 +1,179 @@
+/**
+ * Guards — машинные запреты.
+ *
+ * Guard возвращает причину отказа или `undefined`. Отменить отказ нельзя:
+ * guard монотонен, порядок слушателей не превращает запрет в разрешение.
+ * Поэтому причина пишется так, чтобы модель поняла, что делать вместо.
+ *
+ * Разбор команды устроен строго: сначала вырезается текст сообщения коммита,
+ * затем команда делится на сегменты по разделителям shell, и проверяется
+ * первый токен сегмента. Это исключает ложные срабатывания на упоминание
+ * слова в тексте, пути или имени параметра. Проверено практикой: первый же
+ * коммит плагина со словом «godot» в сообщении был заблокирован подстрочной
+ * проверкой.
+ */
+
+/** Строковое значение аргумента или пустая строка. */
+export function argString(args, key) {
+  if (!args || typeof args !== 'object') return ''
+  const value = args[key]
+  return typeof value === 'string' ? value : ''
+}
+
+/** Команда shell, если она есть в аргументах. */
+export function shellCommand(args) {
+  return argString(args, 'command') || argString(args, 'script') || argString(args, 'cmd')
+}
+
+/**
+ * Убирает текст сообщения коммита из команды: сообщение — данные, не команда.
+ * Без этого `git commit -m "чиню godot"` блокируется как запуск движка.
+ */
+export function stripCommitMessage(command) {
+  return command
+    .replace(/(-m|--message)(\s*=\s*|\s+)("[^"]*"|'[^']*')/gi, '$1 ""')
+    .replace(/(--message=)("[^"]*"|'[^']*')/gi, '$1""')
+}
+
+/** Делит команду на простые команды по разделителям shell. */
+export function commandSegments(command) {
+  return command
+    .split(/\r?\n|;|&&|\|\||\|/)
+    .map((segment) => segment.trim())
+    .filter((segment) => segment !== '')
+}
+
+/**
+ * Первое слово сегмента — то, что реально запускается.
+ * Понимает `& cmd`, `Start-Process cmd`, кавычки и пути.
+ */
+export function firstToken(segment) {
+  let text = segment.replace(/^&\s*/, '').trim()
+  const startProcess = text.match(/^start-process\s+(.+)$/i)
+  if (startProcess) text = startProcess[1].trim()
+  const quoted = text.match(/^"([^"]+)"|^'([^']+)'|^(\S+)/)
+  if (!quoted) return ''
+  return quoted[1] ?? quoted[2] ?? quoted[3] ?? ''
+}
+
+/** Похоже ли слово на имя исполняемого файла движка. */
+export function looksLikeGodot(token) {
+  const base = token.replace(/^.*[\\/]/, '')
+  return /^godot(\.exe)?$/i.test(base) || /^godot_v[^\\/]*\.exe$/i.test(base)
+}
+
+/** Есть ли в команде реальный запуск движка. */
+export function invokesGodot(command) {
+  return commandSegments(command).some((segment) => looksLikeGodot(firstToken(segment)))
+}
+
+/** Есть ли в команде реальный `git push`. */
+export function invokesGitPush(command) {
+  return commandSegments(command).some((segment) => {
+    const tokens = segment.replace(/^&\s*/, '').trim().split(/\s+/)
+    return /^git(\.exe)?$/i.test(tokens[0] ?? '') && /^push$/i.test(tokens[1] ?? '')
+  })
+}
+
+/** Абсолютный ли путь (Windows или POSIX). */
+export function isAbsolutePath(value) {
+  return /^[a-zA-Z]:[\\/]/.test(value) || value.startsWith('\\\\') || value.startsWith('/')
+}
+
+/**
+ * Собирает включённые запреты. Каждый — чистая функция
+ * (execution) => reason | undefined, чтобы её можно было проверить тестом
+ * без поднятия всего плагина.
+ */
+export function buildGuards(cfg) {
+  const g = cfg.guards
+  const guards = []
+
+  if (g.godotInShell) {
+    guards.push((exec) => {
+      if (!/^(pwsh|bash)$/.test(exec.name)) return undefined
+      const command = shellCommand(exec.arguments)
+      if (!command) return undefined
+      if (!invokesGodot(stripCommitMessage(command))) return undefined
+      return (
+        'Запуск Godot из shell запрещён: песочница блокирует запись user://, ' +
+        'процесс падает с signal 11. Используйте инструменты godot_* ' +
+        '(godot_run, godot_headless, godot_screenshot).'
+      )
+    })
+  }
+
+  if (g.relativeGodotPath) {
+    guards.push((exec) => {
+      if (!exec.name.startsWith('godot_')) return undefined
+      const path = argString(exec.arguments, 'project_path')
+      if (path === '' || isAbsolutePath(path)) return undefined
+      return (
+        `Относительный project_path "${path}" даёт пустой вывод и exit_code -1. ` +
+        'Передайте абсолютный путь к каталогу с project.godot.'
+      )
+    })
+  }
+
+  if (g.gitPush) {
+    guards.push((exec) => {
+      if (!/^(pwsh|bash)$/.test(exec.name)) return undefined
+      const command = shellCommand(exec.arguments)
+      if (!command) return undefined
+      if (!invokesGitPush(stripCommitMessage(command))) return undefined
+      return (
+        'Пуш защищённой ветки требует разрешения владельца. ' +
+        'Попросите подтверждение, затем повторите вызов.'
+      )
+    })
+  }
+
+  if (g.migrateAlpha) {
+    guards.push((exec) => {
+      if (!/^(pwsh|bash)$/.test(exec.name)) return undefined
+      const command = shellCommand(exec.arguments)
+      if (!command) return undefined
+      if (!/era_alpha/i.test(command)) return undefined
+      if (!/migrate|rollback/i.test(command)) return undefined
+      return (
+        'Миграции и откат на era_alpha запрещены: это игровые данные, ' +
+        'откат схемы их уничтожит. Используйте era_test.'
+      )
+    })
+  }
+
+  if (g.dsgsInit) {
+    guards.push((exec) => {
+      if (!/^(pwsh|bash)$/.test(exec.name)) return undefined
+      const command = shellCommand(exec.arguments)
+      if (!/dsgs-init/i.test(command)) return undefined
+      return (
+        'DSGS заменён плагином dsh-era. Повторная инициализация вернёт удалённые ' +
+        'файлы и создаст второй источник правил. Если нужно намеренно — подтвердите у владельца.'
+      )
+    })
+  }
+
+  if (g.archiveWrite) {
+    guards.push((exec) => {
+      if (!/^(write|edit)$/.test(exec.name)) return undefined
+      const path = argString(exec.arguments, 'file_path')
+      if (!/[\\/]\.archive[\\/]/i.test(path) && !/[\\/]\.archive$/i.test(path)) return undefined
+      return 'Архив неизменяем: содержимое .archive/ хранится как есть.'
+    })
+  }
+
+  if (g.codeWithoutPlan) {
+    guards.push((exec) => {
+      if (!/^(write|edit)$/.test(exec.name)) return undefined
+      const path = argString(exec.arguments, 'file_path')
+      if (!/([\\/](src|server|proto)[\\/])/i.test(path)) return undefined
+      return (
+        'Перед правкой кода покажите по-русски, что изменится, и получите «да». ' +
+        'Сначала описание — потом код.'
+      )
+    })
+  }
+
+  return guards
+}
