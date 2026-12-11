@@ -6,6 +6,7 @@
  */
 
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 
 import { apply, buildGuards, name, normalizeConfig } from '../plugin/index.mjs'
 
@@ -373,6 +374,23 @@ check('guard, вернувший причину, отдаёт её модели'
   const first = ctx.toolScope.guards[0]
   const reason = first({ name: 'pwsh', arguments: { command: 'godot --headless' } })
   assert.ok(typeof reason === 'string' && reason.length > 10)
+})
+
+check('журнал срабатываний пишется рядом с плагином', () => {
+  const journalPath = new URL('../state/guard-denials.json', import.meta.url)
+  if (existsSync(journalPath)) rmSync(journalPath)
+
+  const ctx = makeCtx()
+  apply(ctx, { guards: { enabled: true } })
+  const first = ctx.toolScope.guards[0]
+  first({ name: 'pwsh', arguments: { command: 'godot --headless' } })
+
+  assert.ok(existsSync(journalPath), 'журнал должен существовать после отказа')
+  const entries = JSON.parse(readFileSync(journalPath, 'utf8'))
+  assert.ok(Array.isArray(entries) && entries.length >= 1)
+  assert.equal(entries.at(-1).tool, 'pwsh')
+  assert.ok(entries.at(-1).detail.includes('godot'))
+  rmSync(journalPath)
 })
 
 if (failures > 0) {

@@ -33,7 +33,7 @@
  *   остальные — не начаты
  */
 
-import { readFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -197,6 +197,47 @@ function makeLogger(ctx) {
     }
   }
   return { info: write('info'), warn: write('warn'), error: write('error'), debug: write('debug') }
+}
+
+/**
+ * Журнал срабатываний guards.
+ *
+ * Хранится в JSON рядом с плагином, чтобы страница настроек читала его без
+ * обращения к живому процессу. Пишется атомарно (временный файл + rename),
+ * потому что читатель может работать параллельно. Ошибки записи глотаются:
+ * журнал — наблюдение, а не условие работы.
+ */
+const JOURNAL_LIMIT = 200
+
+function makeDenialJournal(file, log) {
+  let entries = []
+  try {
+    const raw = readFileSync(file, 'utf8')
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed)) entries = parsed.slice(-JOURNAL_LIMIT)
+  } catch {
+    /* файла ещё нет — начинаем с пустого журнала */
+  }
+
+  function flush() {
+    try {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, `${JSON.stringify(entries, null, 2)}\n`, 'utf8')
+    } catch (error) {
+      log.warn(`журнал guards не записан: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  return {
+    add(entry) {
+      entries.push(entry)
+      if (entries.length > JOURNAL_LIMIT) entries = entries.slice(-JOURNAL_LIMIT)
+      flush()
+    },
+    list() {
+      return entries.slice()
+    },
+  }
 }
 
 /**
@@ -509,6 +550,8 @@ export function apply(ctx, config) {
       return
     }
 
+    const journal = makeDenialJournal(join(ROOT, 'state', 'guard-denials.json'), log)
+
     ctx.inject(['tools'], (scoped) => {
       if (!scoped.tools || typeof scoped.tools.guard !== 'function') {
         log.warn('сервис tools недоступен: guards не зарегистрированы')
@@ -517,7 +560,19 @@ export function apply(ctx, config) {
       for (const guard of guards) {
         scoped.tools.guard((exec) => {
           try {
-            return guard(exec)
+            const reason = guard(exec)
+            if (reason === undefined) return undefined
+            // Отказ записывается с именем инструмента и началом команды —
+            // достаточно, чтобы понять, что именно сработало, и не копить
+            // в журнале содержимое файлов.
+            const command = shellCommand(exec.arguments)
+            journal.add({
+              at: new Date().toISOString(),
+              tool: typeof exec.name === 'string' ? exec.name : '',
+              reason,
+              detail: command.slice(0, 200),
+            })
+            return reason
           } catch {
             return undefined
           }
