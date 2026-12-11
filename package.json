@@ -1,0 +1,27 @@
+{
+  "name": "dsh-era",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Рабочая среда проекта для DeepSeek Harness: правила, маска инструментов, guards, Godot-слой, документация.",
+  "license": "MIT",
+  "exports": {
+    ".": "./plugin/index.mjs",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "plugin/",
+    "rules/",
+    "locale/*.json",
+    "docs/",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
