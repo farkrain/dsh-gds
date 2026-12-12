@@ -18,7 +18,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createConnection, createServer } from 'node:net'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, normalize } from 'node:path'
 
 /** Порт живого взаимодействия по умолчанию. */
 export const DEFAULT_PORT = 9090
@@ -71,7 +71,12 @@ export function resolveProjectPath(explicit, invocation, configured) {
     ''
   if (candidate === '') return null
   if (!isAbsolutePath(candidate)) return null
-  return resolve(candidate)
+  // `normalize`, а не `resolve`: путь уже абсолютный, привязывать его к
+  // текущему каталогу процесса не нужно. На другой платформе `resolve` его
+  // портит — `E:\Проект` на Linux превращается в `/cwd/E:\Проект`, и
+  // инструмент ищет проект там, где его нет. `normalize` только приводит
+  // разделители и убирает `.`/`..`.
+  return normalize(candidate)
 }
 
 /** Каталог сессии из вызова инструмента. */

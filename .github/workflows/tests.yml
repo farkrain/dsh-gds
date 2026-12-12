@@ -53,12 +53,18 @@ jobs:
           # Собираем число проверок из каждого набора. Нужно, чтобы в логе
           # было видно, сколько именно прошло: «все наборы прошли» не
           # говорит, не выродились ли они в пустые циклы.
+          #
+          # ВНИМАНИЕ: шаг идёт под `bash -e`. Конструкция `[ … ] && continue`
+          # при ложном условии возвращает 1 и обрывает шаг — проверено
+          # падением на windows-latest. Поэтому только `if … then`.
           total=0
           suites=0
           skipped=0
           for file in tests/*.mjs; do
             name=$(basename "$file")
-            [ "$name" = "all.mjs" ] && continue
+            if [ "$name" = "all.mjs" ]; then
+              continue
+            fi
             out=$(node "$file" 2>&1 || true)
             if echo "$out" | grep -qE 'проверок провалено'; then
               echo "FAIL: $name"

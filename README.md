@@ -96,16 +96,33 @@ node tools/gds-rollback.mjs --restore   # убрать
 `- id: dsh-gds` из `cordis.patch.yml`. Чужие настройки остаются — включая
 добавленные после установки. Подробности — `docs/ROLLBACK.md`.
 
+## Публикация коммитов
+
+Guard G3 блокирует `git push` в защищённую ветку — это защита, а не помеха.
+Публикация идёт через API GitHub:
+
+```pwsh
+node tools/gds-publish.mjs --repo owner/name --check   # что уйдёт
+node tools/gds-publish.mjs --repo owner/name           # опубликовать
+node tools/gds-publish.mjs --repo owner/name --tag v1.0.0   # тег
+```
+
+Тег создаётся аннотированный: у него есть описание, видимое на GitHub.
+После публикации локальная ветка отстаёт — коммит через API имеет другой
+SHA. Выровнять: `git fetch origin && git reset --hard origin/master`.
+
 ## Тесты
 
 ```pwsh
 node tests/all.mjs
 ```
 
-677 проверок в 19 наборах. Покрыто: конфигурация, guards, маска, команды,
+691 проверка в 20 наборах. Покрыто: конфигурация, guards, маска, команды,
 спринт, память, расхождения, модели, документация, Godot-слой, страница
 настроек, пресет, переезд, откат, жизненный цикл сессии, замена хуков,
-офлайн-снимок и vision-разбор.
+офлайн-снимок, vision-разбор и публикация.
+
+Те же тесты идут в GitHub Actions на Ubuntu и Windows при каждом push.
 
 ## Требования
 
