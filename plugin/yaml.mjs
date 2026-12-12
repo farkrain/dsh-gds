@@ -35,7 +35,7 @@ export function parseScalar(raw) {
     (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
     (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
   ) {
-    return value.slice(1, -1)
+    return unquote(value)
   }
   // Однострочный список.
   if (value.startsWith('[') && value.endsWith(']')) {
@@ -46,6 +46,29 @@ export function parseScalar(raw) {
   // Однострочный пустой словарь.
   if (value === '{}') return {}
   return value
+}
+
+/**
+ * Снимает кавычки и разворачивает экранирование.
+ *
+ * ЗАЧЕМ НЕ ПРОСТО `slice(1, -1)`. В одинарных кавычках YAML удваивает
+ * апостроф: `'Кнопка ''Отмена'''` — это строка `Кнопка 'Отмена'`. Простое
+ * снятие кавычек оставляло удвоение в тексте, и оно попадало в документ.
+ * Проверено на переносе плана: заголовки с апострофом доезжали как
+ * `Кнопка ''Отмена''`.
+ *
+ * В двойных кавычках работают обратные слэши: `\\"` — кавычка, `\\\\` —
+ * слэш, `\\n` — перевод строки.
+ */
+function unquote(value) {
+  const quote = value[0]
+  const inner = value.slice(1, -1)
+  if (quote === "'") return inner.replace(/''/g, "'")
+  return inner.replace(/\\(["\\nt])/g, (_, char) => {
+    if (char === 'n') return '\n'
+    if (char === 't') return '\t'
+    return char
+  })
 }
 
 /** Убирает комментарий, не задевая `#` внутри кавычек. */

@@ -20,8 +20,15 @@ import { parseYaml, stringifyYaml } from './yaml.mjs'
 /** Допустимые статусы задачи. */
 export const TASK_STATUSES = ['todo', 'doing', 'done', 'blocked', 'dropped']
 
-/** Допустимые статусы эпика и сторис. */
-export const GROUP_STATUSES = ['planned', 'active', 'done', 'dropped']
+/**
+ * Допустимые статусы эпика и сторис.
+ *
+ * `paused` здесь обязателен: его понимает план крупных задач
+ * (`PLAN_STATUSES` в `memory.mjs`). Пока списки расходились, этап «на паузе»
+ * при переносе из старого плана превращался в «отброшено» — это разные
+ * вещи, и владелец проекта узнал бы об этом не сразу.
+ */
+export const GROUP_STATUSES = ['planned', 'active', 'done', 'paused', 'dropped']
 
 /** Свежий документ: пустой план с подсказками. */
 export const EMPTY_ROADMAP = {
@@ -129,6 +136,10 @@ export function normalizeRoadmap(raw) {
         task.where = typeof task.where === 'string' ? task.where : ''
         task.done = typeof task.done === 'string' ? task.done : ''
         task.excluded = typeof task.excluded === 'string' ? task.excluded : ''
+        // Ссылка на карточку постановки из прежнего плана (`task` в
+        // roadmap.yaml). Плагин по ней ничего не читает, но потерять её
+        // нельзя: по этому имени находят саму постановку.
+        task.card = typeof task.card === 'string' ? task.card : ''
         task.estimated_tokens =
           typeof task.estimated_tokens === 'number' && Number.isFinite(task.estimated_tokens)
             ? task.estimated_tokens

@@ -26,8 +26,8 @@ window.__ModuleLoader__.load({
 
     /** Локальные подписи. */
     const RU = {
-      title: 'Era: проект',
-      pageTitle: 'Рабочая среда Era',
+      title: 'GDS: проект',
+      pageTitle: 'Рабочая среда проекта',
       overview: 'Обзор',
       capabilities: 'Возможности',
       rules: 'Правила',
@@ -43,7 +43,7 @@ window.__ModuleLoader__.load({
       blockedTasks: 'заблокировано',
       dropped: 'отброшено',
       pending: 'Ждут решения',
-      blockers: 'Блокеры',
+      blockers: 'Что мешает',
       gaps: 'Чего не хватает',
       drift: 'Расхождения',
       noDrift: 'Расхождений нет',
@@ -56,7 +56,7 @@ window.__ModuleLoader__.load({
       failed: 'Не удалось прочитать настройки',
       retry: 'Повторить',
       updatedAt: 'данные на',
-      pageDisabled: 'Страница настроек выключена в конфигурации',
+      pageDisabled: 'Страница настроек выключена в настройках плагина',
       window: 'за 30 дней',
       never: 'ни разу',
       times: 'раз',
@@ -65,28 +65,30 @@ window.__ModuleLoader__.load({
       usageOff: 'учёт выключен',
       usageOffHint: 'Учёт частоты выключен — данных за 30 дней нет, «не использовались» не определить',
       tools: 'Инструменты',
-      skills: 'Скиллы',
+      skills: 'Навыки (скиллы)',
       plugins: 'Плагины',
       unused: 'Не использовались',
-      denials: 'Отказы guards',
-      noDenials: 'Отказов не было',
+      denials: 'Сработавшие запреты',
+      noDenials: 'Запреты не срабатывали',
       of: 'из',
-      restart: 'Применится после перезагрузки плагина',
-      restartShort: 'после перезагрузки',
-      pendingRestart: 'Ждёт перезагрузки',
-      modules: 'Модули',
-      rulesText: 'Ядро правил',
+      restart: 'Применится после перезапуска плагина',
+      restartShort: 'после перезапуска',
+      pendingRestart: 'Ждёт перезапуска',
+      modules: 'Части плагина',
+      rulesText: 'Правила',
       chars: 'символов',
       tokens: 'токенов',
-      guardsOffHint: 'Машинные запреты выключены целиком — тумблеры ниже ничего не изменят',
+      tokensHint: 'Токен — кусочек текста, которым меряют запрос к модели. Чем больше правил, тем дороже каждый запрос.',
+      sprintHint: 'Спринт — отрезок работы, обычно на одну-две недели: что делаем сейчас и что уже готово.',
+      guardsOffHint: 'Все запреты выключены — переключатели ниже ни на что не влияют',
       appliedNow: 'Применено сразу',
-      appliedLater: 'Записано: применится после перезагрузки плагина',
+      appliedLater: 'Записано: применится после перезапуска плагина',
       appliesNow: 'действует сразу',
       toggleFailed: 'Не удалось переключить',
       resetTitle: 'Изменения на странице',
-      changedOnPage: 'Отличается от конфигурации профиля',
-      reset: 'Вернуть как в конфигурации',
-      resetDone: 'Все флаги возвращены к конфигурации профиля',
+      changedOnPage: 'Отличается от настроек профиля',
+      reset: 'Вернуть как было',
+      resetDone: 'Все переключатели возвращены как было',
       director: 'директор',
       executor: 'исполнитель',
       reviewer: 'ревьюер',
@@ -100,20 +102,22 @@ window.__ModuleLoader__.load({
       noServerUrl: 'Адрес не задан',
       model: 'Модель',
       context: 'Контекст',
+      contextHint: 'Контекст — память одного запроса. Когда она кончается, старые сообщения забываются.',
       on: 'вкл',
       off: 'выкл',
       presets: 'Состав агента',
       presetOk: 'готов',
       presetBroken: 'СЛОМАН',
-      prompt: 'Правила в промте',
+      prompt: 'Правила в запросе к модели',
+      promptHint: 'Эти правила агент получает при каждом запросе. Длинные правила делают каждый запрос дороже.',
       commands: 'Команды',
       godot: 'Godot-инструменты',
       docs: 'Документация',
     }
 
     const en = {
-      title: 'Era: project',
-      pageTitle: 'Era workspace',
+      title: 'GDS: project',
+      pageTitle: 'Project workspace',
       overview: 'Overview',
       capabilities: 'Capabilities',
       rules: 'Rules',
@@ -129,8 +133,8 @@ window.__ModuleLoader__.load({
       blockedTasks: 'blocked',
       dropped: 'dropped',
       pending: 'Awaiting decision',
-      blockers: 'Blockers',
-      gaps: 'Missing',
+      blockers: 'What blocks',
+      gaps: 'What is missing',
       drift: 'Drift',
       noDrift: 'No drift found',
       planUnavailable: 'Plan data unavailable',
@@ -142,7 +146,7 @@ window.__ModuleLoader__.load({
       failed: 'Could not read settings',
       retry: 'Retry',
       updatedAt: 'data as of',
-      pageDisabled: 'The settings page is disabled in the configuration',
+      pageDisabled: 'The settings page is disabled in the plugin settings',
       window: 'in 30 days',
       never: 'never',
       times: 'times',
@@ -154,25 +158,27 @@ window.__ModuleLoader__.load({
       skills: 'Skills',
       plugins: 'Plugins',
       unused: 'Never used',
-      denials: 'Guard denials',
-      noDenials: 'No denials',
+      denials: 'Guards that fired',
+      noDenials: 'No guards fired',
       of: 'of',
-      restart: 'Applies after the plugin reloads',
-      restartShort: 'after reload',
-      pendingRestart: 'Awaiting reload',
-      modules: 'Modules',
-      rulesText: 'Core rules',
+      restart: 'Applies after the plugin restarts',
+      restartShort: 'after restart',
+      pendingRestart: 'Awaiting restart',
+      modules: 'Plugin parts',
+      rulesText: 'Rules',
       chars: 'chars',
       tokens: 'tokens',
-      guardsOffHint: 'Machine guards are disabled entirely — the switches below change nothing',
+      tokensHint: 'A token is a piece of text used to measure a request to the model. More rules make every request more expensive.',
+      sprintHint: 'A sprint is a stretch of work, usually one or two weeks: what we do now and what is already done.',
+      guardsOffHint: 'All guards are off — the switches below change nothing',
       appliedNow: 'Applied immediately',
-      appliedLater: 'Saved: applies after the plugin reloads',
+      appliedLater: 'Saved: applies after the plugin restarts',
       appliesNow: 'takes effect immediately',
       toggleFailed: 'Could not switch',
       resetTitle: 'Changes on this page',
-      changedOnPage: 'Differs from the profile configuration',
-      reset: 'Reset to the profile configuration',
-      resetDone: 'All flags reset to the profile configuration',
+      changedOnPage: 'Differs from the profile settings',
+      reset: 'Reset to how it was',
+      resetDone: 'All switches reset to how they were',
       director: 'director',
       executor: 'executor',
       reviewer: 'reviewer',
@@ -186,15 +192,17 @@ window.__ModuleLoader__.load({
       noServerUrl: 'No address configured',
       model: 'Model',
       context: 'Context',
+      contextHint: 'Context is the memory of a single request. When it runs out, older messages are forgotten.',
       on: 'on',
       off: 'off',
       presets: 'Agent composition',
       presetOk: 'ready',
       presetBroken: 'BROKEN',
-      prompt: 'Rules in the prompt',
+      prompt: 'Rules sent to the model',
+      promptHint: 'The agent receives these rules on every request. Long rules make every request more expensive.',
       commands: 'Commands',
       godot: 'Godot tools',
-      docs: 'Documentation build',
+      docs: 'Documentation',
     }
 
     // ── стили ────────────────────────────────────────────────────────────────
@@ -250,6 +258,14 @@ window.__ModuleLoader__.load({
         letterSpacing: '0.02em',
         textTransform: 'uppercase',
         color: C.secondary,
+      },
+      // Подсказка под заголовком карточки: объясняет слово, а не заменяет
+      // его. Читается один раз и снимает вопрос «что такое токены».
+      hint: {
+        fontSize: '12px',
+        lineHeight: 1.45,
+        color: C.tertiary,
+        marginTop: '-2px',
       },
       row: { display: 'flex', justifyContent: 'space-between', gap: '12px', fontSize: '13px' },
       muted: { color: C.secondary, fontSize: '12px' },
@@ -308,8 +324,21 @@ window.__ModuleLoader__.load({
       return `${space > limit * 0.6 ? cut.slice(0, space) : cut}…`
     }
 
-    function card(title, children) {
-      return h('div', { style: S.card }, h('div', { style: S.cardTitle }, title), children)
+    /**
+     * Карточка: заголовок, необязательная подсказка, содержимое.
+     *
+     * Подсказка нужна там, где в заголовке стоит слово, понятное не всем:
+     * «токены», «контекст», «правила в запросе». Объяснение стоит рядом с
+     * термином, а не в отдельном разделе справки, куда никто не заходит.
+     */
+    function card(title, children, hint) {
+      return h(
+        'div',
+        { style: S.card },
+        h('div', { style: S.cardTitle }, title),
+        hint ? h('div', { style: S.hint }, hint) : null,
+        children,
+      )
     }
 
     function row(label, value) {
@@ -357,8 +386,7 @@ window.__ModuleLoader__.load({
           ? null
           : card(
               t.tasks,
-              h(
-                'div',
+              h(                'div',
                 { style: S.list },
                 // Следующая задача — первым и заметным: это ответ на вопрос
                 // «что делать», ради которого страницу и открывают.
@@ -383,6 +411,9 @@ window.__ModuleLoader__.load({
                   ? null
                   : h('div', { style: S.row }, h('span', null, t.blockedTasks), h('span', null, String(sprint.blocked))),
               ),
+              // «Спринт» — слово из геймдева: отрезок работы с планом на
+              // несколько недель. Человек вне индустрии его не знает.
+              t.sprintHint,
             ),
         data.pending.length === 0
           ? null
@@ -573,6 +604,9 @@ window.__ModuleLoader__.load({
               overflow: 'auto',
             },
           }, data.rules.preview),
+          // Что такое токен и почему размер правил важен — рядом со счётчиком,
+          // а не в справке, куда никто не заходит.
+          t.tokensHint,
         ),
         // Если модуль запретов выключен целиком, тумблеры ниже инертны:
         // ни одного guard в процессе нет. Сказать об этом обязательно —
@@ -685,6 +719,10 @@ window.__ModuleLoader__.load({
                   { style: S.list },
                   h('div', { style: S.muted }, `${t.model}: ${data.server.model}`),
                   h('div', { style: S.muted }, `${t.context}: ${formatContext(data.server.context || data.localContext)}`),
+                  // «Контекст» — слово из мира моделей. Объяснение стоит под
+                  // значением: человек читает число и сразу понимает, что оно
+                  // значит.
+                  h('div', { style: S.hint }, t.contextHint),
                 )
               : h('div', { style: S.muted }, t.serverDown),
           ),

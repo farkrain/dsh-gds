@@ -23,6 +23,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { audit } from './gds-readability.mjs'
+
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..')
 
 /**
@@ -257,7 +259,28 @@ function main(argv) {
     return 0
   }
 
-  console.error(`Неизвестный режим: ${mode}. Ожидается --count, --encoding или --install.`)
+  if (mode === '--readability') {
+    // Понятность — проверяемое свойство, а не лозунг: короткое описание,
+    // без флагов, без жаргона, а если термин остался — рядом объяснение.
+    const result = audit()
+    const jargon = result.rows.filter((row) => row.jargon.length > 0)
+    const unexplained = result.rows.filter((row) => row.unexplained.length > 0)
+    const long = result.rows.filter((row) => row.kind === 'описание команды' && row.text.length > 70)
+
+    for (const row of jargon) console.log(`жаргон: ${row.where} — ${row.jargon.join(', ')}`)
+    for (const row of unexplained) console.log(`без объяснения: ${row.where} — ${row.unexplained.join(', ')}`)
+    for (const row of long) console.log(`длинное описание: ${row.where} — ${row.text.length} символов`)
+
+    console.log(
+      `текстов: ${result.summary.total}, с жаргоном: ${result.summary.withJargon}, ` +
+        `без объяснения: ${result.summary.withUnexplained}`,
+    )
+    if (jargon.length > 0 || unexplained.length > 0 || long.length > 0) return 1
+    console.log('тексты понятны: без жаргона, термины объяснены')
+    return 0
+  }
+
+  console.error(`Неизвестный режим: ${mode}. Ожидается --count, --encoding, --install или --readability.`)
   return 2
 }
 

@@ -457,14 +457,27 @@ check('powershellScript: код возврата скрипта доходит �
 
 // ── описания ────────────────────────────────────────────────────────────────
 
-await check('/session-close и /deploy объявляют свои флаги в описании', () => {
+await check('/session-close и /deploy показывают свои флаги по --help', async () => {
+  // Раньше флаги перечислялись в описании: строка разрасталась до 110
+  // символов и читалась один раз. Теперь описание — одна мысль, а флаги
+  // открываются по запросу. Проверяется, что они не потеряны.
   const close = handlerFor('session-close')
+  const closeHelp = await close.handler({ rawInput: '--help', agent: null, attachments: [], signal: undefined })
   for (const flag of ['--no-commit', '--no-deploy', '--no-check']) {
-    assert.ok(close.description.includes(flag), `в описании session-close нет ${flag}`)
+    assert.ok(closeHelp.text.includes(flag), `в справке session-close нет ${flag}`)
   }
+
   const deploy = handlerFor('deploy')
+  const deployHelp = await deploy.handler({ rawInput: '--help', agent: null, attachments: [], signal: undefined })
   for (const flag of ['--no-bump', '--no-build', '--no-sync']) {
-    assert.ok(deploy.description.includes(flag), `в описании deploy нет ${flag}`)
+    assert.ok(deployHelp.text.includes(flag), `в справке deploy нет ${flag}`)
+  }
+})
+
+await check('описания session-close и deploy укладываются в строку меню', () => {
+  for (const name of ['session-close', 'deploy']) {
+    const command = handlerFor(name)
+    assert.ok(command.description.length <= 70, `/${name}: ${command.description.length} символов`)
   }
 })
 

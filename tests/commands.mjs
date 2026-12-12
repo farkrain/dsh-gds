@@ -350,13 +350,46 @@ await check('ни у одной команды нет input: иначе клие
   }
 })
 
-await check('описания упоминают свои флаги, раз подсказок нет', () => {
+await check('описания короткие: одна мысль, без флагов', () => {
+  // Раньше флаги перечислялись в описании — единственном месте, где их
+  // видел человек. Строка разрасталась до 110 символов, и её читали один
+  // раз. Теперь флаги показывает `--help`, а описание укладывается в одну
+  // мысль: его видно в списке рядом с названием команды.
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   const byName = Object.fromEntries(scoped.registered.map((c) => [c.name, c.description]))
-  assert.ok(byName.gdd.includes('--check'), 'в описании gdd нет --check')
-  assert.ok(byName.deploy.includes('--no-bump'), 'в описании deploy нет --no-bump')
-  assert.ok(byName['session-close'].includes('--no-commit'), 'в описании session-close нет --no-commit')
+  for (const [name, description] of Object.entries(byName)) {
+    assert.ok(
+      description.length <= 70,
+      `/${name}: описание ${description.length} символов — длиннее 70`,
+    )
+    assert.ok(!description.includes('--'), `/${name}: в описании остались флаги`)
+  }
+})
+
+await check('/команда --help показывает свои флаги', async () => {
+  // Флаги не потеряны: они живут в справке и открываются по запросу.
+  const scoped = makeScoped()
+  registerCommands(scoped, {}, cfg, log, ROOT)
+  const gdd = scoped.registered.find((c) => c.name === 'gdd')
+  const help = await gdd.handler({ rawInput: '--help', agent: null, attachments: [], signal: undefined })
+  assert.equal(help.kind, 'success')
+  assert.ok(help.text.includes('--check'), help.text)
+  assert.ok(help.text.includes('--build'), help.text)
+
+  const deploy = scoped.registered.find((c) => c.name === 'deploy')
+  const deployHelp = await deploy.handler({ rawInput: '--help', agent: null, attachments: [], signal: undefined })
+  assert.ok(deployHelp.text.includes('--no-bump'), deployHelp.text)
+})
+
+await check('--help не запускает саму команду', async () => {
+  // Иначе справка по /deploy начала бы выкладку.
+  const scoped = makeScoped()
+  registerCommands(scoped, {}, cfg, log, ROOT)
+  const deploy = scoped.registered.find((c) => c.name === 'deploy')
+  const result = await deploy.handler({ rawInput: '--help', agent: null, attachments: [], signal: undefined })
+  assert.equal(result.kind, 'success')
+  assert.ok(!result.text.includes('Сборка'), 'похоже, выкладка началась')
 })
 
 await check('команда /gdd без каталога документации возвращает ошибку с причиной', async () => {

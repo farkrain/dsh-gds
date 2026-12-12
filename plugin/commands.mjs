@@ -615,19 +615,84 @@ export function runWithChildProcess(argv, cwd, timeoutMs = 600000) {
 export function registerCommands(scoped, ctx, cfg, log, root) {
   const templatesDir = join(root, 'templates')
 
+  /**
+   * Флаги команд: что делает каждый.
+   *
+   * ЗАЧЕМ ОТДЕЛЬНО ОТ ОПИСАНИЯ. Описание команды человек видит в списке
+   * рядом с названием. Когда в нём перечислены флаги, строка превращается в
+   * 100 символов, которые читают один раз и не запоминают. Поэтому в
+   * описании — одна мысль, а флаги показываются по `/имя --help`.
+   */
+  const FLAGS = {
+    gdd: [
+      '--check — только проверить, ничего не записывать',
+      '--build — собрать полный документ',
+    ],
+    sprint: [
+      '--graph — проверить зависимости между задачами',
+      '--all — показать все задачи, включая закрытые',
+    ],
+    pending: [
+      'add «вопрос» — отложить решение и продолжить работу',
+      'close В-01 «решение» — закрыть отложенное',
+    ],
+    state: [
+      '--show — показать текущую страницу, не пересобирая',
+      '--plan — показать крупные задачи',
+    ],
+    journal: [
+      'add «направление» «что сделано» — записать в журнал',
+      'show «направление» — прочитать раздел журнала',
+    ],
+    drift: ['--fix — не только найти расхождения, но и починить'],
+    models: [
+      'status — состояние локального сервера',
+      'start — поднять сервер, stop — остановить',
+    ],
+    settings: [
+      'rules «ключ» on|off — включить или выключить правило на ходу',
+    ],
+    deploy: [
+      '--no-bump — не поднимать версию',
+      '--no-build — не собирать заново',
+      '--no-sync — не отправлять на сервер',
+    ],
+    'session-close': [
+      '--no-commit — не делать коммит',
+      '--no-deploy — не выкладывать',
+      '--no-check — не проверять расхождения',
+    ],
+  }
+
   // Собираем имена по факту: лог обязан совпадать с тем, что зарегистрировано.
   const names = []
   const register = (definition) => {
     names.push(definition.name)
-    return scoped.commands.register(definition)
+    // `--help` перехватывается до обработчика: иначе каждой команде
+    // пришлось бы повторять одну и ту же проверку.
+    const handler = definition.handler
+    const wrapped = (invocation) => {
+      const raw = typeof invocation?.rawInput === 'string' ? invocation.rawInput.trim() : ''
+      if (raw === '--help' || raw === '?') {
+        const flags = FLAGS[definition.name] ?? []
+        const lines = [`/${definition.name} — ${definition.description}`]
+        if (flags.length > 0) {
+          lines.push('')
+          lines.push('Флаги и варианты:')
+          for (const flag of flags) lines.push(`  ${flag}`)
+        }
+        return result(lines.join('\n'))
+      }
+      return handler(invocation)
+    }
+    return scoped.commands.register({ ...definition, handler: wrapped })
   }
   const commands = { register }
-
   /** `/gdd` — проверка расхождений и сборка полного документа. */
   commands.register({
     name: 'gdd',
     description:
-      'Проверить документацию и собрать GDD из фрагментов; --check — только проверка, без записи',
+      'Собрать документацию и проверить её на расхождения',
     handler: async (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
@@ -730,7 +795,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   commands.register({
     name: 'sprint',
     description:
-      'Показать план работ: сводка, что готово к работе, блокеры; --graph — проверить зависимости, --all — все задачи',
+      'Показать план работ: сводка, готовые задачи, блокеры',
     handler: (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
@@ -838,7 +903,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   commands.register({
     name: 'pending',
     description:
-      'Отложенные решения: список; add «вопрос» — отложить и продолжить; close В-01 «решение» — закрыть',
+      'Отложенные решения: что ждёт ответа человека',
     handler: (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
@@ -889,7 +954,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   commands.register({
     name: 'state',
     description:
-      'Пересобрать STATE.md — одну страницу «где мы»; --show — показать текущую, --plan — крупные задачи',
+      'Пересобрать STATE.md — одну страницу «где мы»',
     handler: (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
@@ -961,7 +1026,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   commands.register({
     name: 'journal',
     description:
-      'Журнал по направлениям: список; add «направление» «что сделано» — записать; show «направление» — прочитать',
+      'Журнал работы по направлениям',
     handler: (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
@@ -1022,7 +1087,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   commands.register({
     name: 'drift',
     description:
-      'Проверить расхождения: план ↔ спринт, спринт ↔ STATE, индекс ↔ фрагменты, статус ↔ доказательство',
+      'Проверить, не разошлись ли план, спринт и документы',
     handler: (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
@@ -1070,7 +1135,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   commands.register({
     name: 'models',
     description:
-      'Показать роли и маршрут задачи; status — состояние сервера, start — поднять, stop — остановить',
+      'Роли моделей и состояние локального сервера',
     handler: async (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
@@ -1159,7 +1224,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   commands.register({
     name: 'settings',
     description:
-      'Настройки: обзор, возможности, правила, модели; rules «ключ» on|off — переключить правило на ходу',
+      'Настройки плагина: обзор, возможности, правила, модели',
     handler: async (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
@@ -1306,8 +1371,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   commands.register({
     name: 'deploy',
     description:
-      'Выложить сборку: остановить локальный сервер, поднять версию, собрать, отправить на сервер; ' +
-      '--no-bump / --no-build / --no-sync — пропустить шаг',
+      'Выложить сборку на сервер',
     handler: async (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
@@ -1433,8 +1497,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   commands.register({
     name: 'session-close',
     description:
-      'Закрыть сессию: журнал, чекпоинт, STATE.md, расхождения, выкладка, коммит; ' +
-      '--no-commit / --no-deploy / --no-check — пропустить шаг',
+      'Закрыть сессию: журнал, состояние, выкладка, коммит',
     handler: async (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)

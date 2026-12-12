@@ -1,6 +1,6 @@
 {
   "name": "dsh-gds",
-  "version": "0.21.3",
+  "version": "0.22.0",
   "private": true,
   "type": "module",
   "description": "Рабочая среда проекта для DeepSeek Harness: правила, маска инструментов, guards, Godot-слой, документация, спринт, страница настроек.",
