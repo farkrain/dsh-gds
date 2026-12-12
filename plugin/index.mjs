@@ -72,7 +72,7 @@ import { makeCounter } from './usage.mjs'
 export const name = 'dsh-era'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.14.0'
+const VERSION = '0.14.1'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
