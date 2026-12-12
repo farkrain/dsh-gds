@@ -17,6 +17,8 @@
  *   commands.mjs /gdd, /deploy, /session-close
  *   docs.mjs     фрагменты, сборка GDD, проверка расхождений
  *   pdf.mjs      печать PDF через Chromium
+ *   godot.mjs    запуск движка, транспорт JSON поверх TCP, автолоад
+ *   tools.mjs    семь Godot-инструментов
  *
  * Инициализация проекта — скилл `init` + tools/era-init.mjs: host-команда
  * не видна в пустой сессии, а инициализация нужна именно там.
@@ -41,6 +43,7 @@
  *   6 — скиллы: 2 из 5 (godot-workflow, init)
  *   7 — команды: готово (3 команды; инициализация стала скиллом)
  *   8 — документация: сборка GDD, PDF, проверка расхождений: готово
+ *   9 — Godot-слой: 7 инструментов, замена godot-bridge: готово
  *   остальные — не начаты
  */
 
@@ -54,11 +57,12 @@ import { buildGuards, shellCommand } from './guards.mjs'
 import { makeLogger } from './logger.mjs'
 import { registerSkills } from './skills.mjs'
 import { stateFile } from './state.mjs'
+import { cleanupGodot, registerGodotTools } from './tools.mjs'
 
 export const name = 'dsh-era'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.6.0'
+const VERSION = '0.7.0'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -218,6 +222,31 @@ export function apply(ctx, config) {
         return
       }
       registerCommands(scoped, ctx, cfg, log, ROOT)
+    })
+  })
+
+  mount('godot', () => {
+    if (!cfg.godot.enabled) {
+      log.info('модуль godot выключен конфигурацией')
+      return
+    }
+    ctx.inject(['tools'], (scoped) => {
+      if (!scoped.tools || typeof scoped.tools.register !== 'function') {
+        log.warn('сервис tools недоступен: Godot-инструменты не зарегистрированы')
+        return
+      }
+      registerGodotTools(scoped, cfg, log, ROOT)
+    })
+
+    // При выгрузке плагина автолоады надо снять: иначе в project.godot
+    // останется строка, указывающая на удалённый скрипт, и проект не
+    // запустится. ctx.on('dispose') — единственная точка, где это можно.
+    ctx.on('dispose', () => {
+      try {
+        cleanupGodot()
+      } catch {
+        /* выгрузка не должна падать */
+      }
     })
   })
 

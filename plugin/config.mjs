@@ -42,7 +42,7 @@ export const DEFAULTS = {
     autoStartServer: true,
     stopBeforeBuild: true,
   },
-  godot: { projectPath: '', executable: '', mcpReady: true },
+  godot: { enabled: false, projectPath: '', executable: '', mcpReady: true },
   docs: {
     root: 'design/gdd',
     index: 'design/gdd/INDEX.md',
@@ -129,6 +129,7 @@ export function normalizeConfig(config) {
       stopBeforeBuild: bool(models.stopBeforeBuild, DEFAULTS.models.stopBeforeBuild),
     },
     godot: {
+      enabled: bool(godot.enabled, DEFAULTS.godot.enabled),
       projectPath: str(godot.projectPath, DEFAULTS.godot.projectPath),
       executable: str(godot.executable, DEFAULTS.godot.executable),
       mcpReady: bool(godot.mcpReady, DEFAULTS.godot.mcpReady),

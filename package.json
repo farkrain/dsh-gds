@@ -1,6 +1,6 @@
 {
   "name": "dsh-era",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "Рабочая среда проекта для DeepSeek Harness: правила, маска инструментов, guards, Godot-слой, документация.",
@@ -16,6 +16,7 @@
     "skills/",
     "templates/",
     "tools/",
+    "godot/",
     "locale/*.json",
     "docs/",
     "icon.svg",
