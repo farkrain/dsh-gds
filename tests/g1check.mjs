@@ -1,6 +1,10 @@
 /**
- * Разовая проверка guard G1 против текущего кода модуля.
+ * Проверка guard G1 (Godot из shell) против текущего кода модуля.
+ *
  * Запуск: node tests/g1check.mjs
+ *
+ * Печатает ту же сводку, что остальные наборы. Иначе проверки не попадают
+ * в общий счёт CI, и «691 проверка» тихо теряет эти семь.
  */
 
 import { buildGuards, normalizeConfig } from '../plugin/index.mjs'
@@ -22,15 +26,21 @@ const cases = [
 ]
 
 let failed = 0
+let passed = 0
 for (const [command, shouldBlock] of cases) {
   const reason = g1({ name: 'pwsh', arguments: { command } })
   const blocked = reason !== undefined
   const ok = blocked === shouldBlock
-  if (!ok) failed += 1
+  if (ok) passed += 1
+  else failed += 1
   console.log(
     `${ok ? 'ok  ' : 'FAIL'} ожидалось ${shouldBlock ? 'блок' : 'пропуск'}, получено ${blocked ? 'блок' : 'пропуск'} :: ${command.slice(0, 62)}`,
   )
 }
 
-console.log(failed === 0 ? '\nG1 корректен' : `\n${failed} расхождений`)
-process.exitCode = failed === 0 ? 0 : 1
+if (failed === 0) {
+  console.log(`\nвсе проверки прошли: ${passed}`)
+} else {
+  console.log(`\n${failed} проверок провалено, ${passed} прошло`)
+  process.exitCode = 1
+}
