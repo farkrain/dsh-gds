@@ -26,6 +26,8 @@ import {
   detectKind,
   detectProject,
   importProject,
+  migrateProject,
+  planMigrate,
   planSkeleton,
 } from '../plugin/commands.mjs'
 import { describeScan, proposeDocuments, scanProject } from '../plugin/scan.mjs'
@@ -33,7 +35,7 @@ import { describeScan, proposeDocuments, scanProject } from '../plugin/scan.mjs'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 function parseArgs(argv) {
-  const out = { target: '', from: '', check: false, quiet: false, scan: false }
+  const out = { target: '', from: '', check: false, quiet: false, scan: false, migrate: false }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--target' || arg === '-Target') {
@@ -60,6 +62,10 @@ function parseArgs(argv) {
     }
     if (arg === '--scan' || arg === '-Scan') {
       out.scan = true
+      continue
+    }
+    if (arg === '--migrate' || arg === '-Migrate') {
+      out.migrate = true
       continue
     }
     if (arg === '--quiet' || arg === '-Quiet' || arg === '-q') {
@@ -138,6 +144,44 @@ function main() {
       console.log('')
       console.log('Создать: node tools/era-init.mjs --target <каталог>')
     }
+    return 0
+  }
+
+  // Ветка переезда: наследство прежнего каркаса уходит в архив.
+  //
+  // Это стадии 4–6 замены DSGS из ТЗ, но применённые к **новой** папке.
+  // Рабочая папка проекта остаётся как есть: она — точка возврата, её не
+  // трогают. Инструмент нужен там, куда проект скопировали.
+  if (args.migrate) {
+    const plan = planMigrate(target)
+    console.log(`Переезд каталога: ${target}`)
+    if (plan.present.length === 0 && !plan.rewriteAgents) {
+      console.log('Наследства прежнего каркаса нет — переезд не нужен.')
+      return 0
+    }
+    if (plan.present.length > 0) {
+      console.log(`Уйдёт в архив (${plan.archive}):`)
+      for (const name of plan.present) console.log(`  → ${name}`)
+    }
+    if (plan.rewriteAgents) {
+      console.log('AGENTS.md: прежняя инструкция уйдёт в архив, на её месте — карта проекта')
+    }
+    if (args.check) {
+      console.log('')
+      console.log('Это --check: ничего не перенесено и не записано.')
+      return 0
+    }
+
+    const done = migrateProject(target, join(ROOT, 'templates'))
+    console.log('')
+    console.log(`Перенесено в ${done.archive}:`)
+    for (const line of done.moved) console.log(`  → ${line}`)
+    if (done.created.length > 0) {
+      console.log('Создано:')
+      for (const line of done.created) console.log(`  + ${line}`)
+    }
+    console.log('')
+    console.log('Дальше: заполните AGENTS.md — он сейчас шаблон.')
     return 0
   }
 

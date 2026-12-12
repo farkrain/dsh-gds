@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { normalizeConfig } from '../plugin/config.mjs'
+import { planSkeleton } from '../plugin/commands.mjs'
 import { buildGuards, invokesDsgsInit } from '../plugin/guards.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -73,12 +74,16 @@ check('--check показывает план и ничего не создаёт
 
 check('полный прогон создаёт скелет и отчитывается', () => {
   const dir = tempDir('full')
+  // Число берём у плана, а не хардкодом: скелет растёт (так добавилась карта
+  // проекта), и тест не должен падать от того, что работа сделана.
+  const expected = planSkeleton(dir).create.length
   const result = runInit(['--target', dir])
   assert.equal(result.code, 0)
   assert.ok(result.out.includes('Пустая папка'))
-  assert.ok(result.out.includes('Создано: 12'))
+  assert.ok(result.out.includes(`Создано: ${expected}`), result.out)
   assert.ok(existsSync(join(dir, 'docs/SPEC.md')))
   assert.ok(existsSync(join(dir, 'STATE.md')))
+  assert.ok(existsSync(join(dir, 'AGENTS.md')), 'карта проекта должна появиться')
 })
 
 check('повторный прогон ничего не перезаписывает', () => {
@@ -93,9 +98,10 @@ check('повторный прогон ничего не перезаписыв�
 
 check('--quiet печатает только итог, без списков', () => {
   const dir = tempDir('quiet')
+  const expected = planSkeleton(dir).create.length
   const result = runInit(['--target', dir, '--quiet'])
   assert.equal(result.code, 0)
-  assert.ok(result.out.includes('Создано: 12'), result.out)
+  assert.ok(result.out.includes(`Создано: ${expected}`), result.out)
   assert.ok(!result.out.includes('+ docs/SPEC.md'), 'список файлов печататься не должен')
   assert.ok(existsSync(join(dir, 'docs/SPEC.md')))
 })

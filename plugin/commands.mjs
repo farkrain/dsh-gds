@@ -19,15 +19,17 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 
 import { buildGdd, checkDocs, listFragments, renderDocument } from './docs.mjs'
 import { findBrowser, printArguments } from './pdf.mjs'
+import { MAX_FILES, SKIP_DIRS } from './scan.mjs'
 import {
   allTasks,
   checkGraph,
@@ -100,6 +102,9 @@ const PROJECT_MARKERS = [
 
 /** Что создаёт скелет: путь → шаблон или null для каталога. */
 const SKELETON = [
+  // Карта проекта первой: агент читает AGENTS.md как инструкции сессии, и
+  // 3 КБ карты влезают в бюджет промта, в отличие от прежних 61 КБ.
+  ['AGENTS.md', 'AGENTS.md'],
   ['docs/SPEC.md', 'docs/SPEC.md'],
   ['docs/PLAN.md', 'docs/PLAN.md'],
   ['docs/DECISIONS-PENDING.md', 'docs/DECISIONS-PENDING.md'],
@@ -112,6 +117,23 @@ const SKELETON = [
   ['.agents/journal', null],
   ['.agents/tasks', null],
   ['STATE.md', 'STATE.md'],
+]
+
+/**
+ * Наследство прежнего каркаса: переносится в архив, а не копируется.
+ *
+ * Почему списком, а не «умным» определением: это известно заранее и не
+ * зависит от содержимого. Ошибка здесь стоит дорого — 89 скиллов в каталоге,
+ * 15 хуков, которые никогда не срабатывали, и 61 КБ инструкций, выброшенных
+ * из бюджета промта.
+ */
+export const DSGS_LEGACY = [
+  '.dsh',
+  '.claude',
+  'CLAUDE.md',
+  'DSGS Skill Testing Framework',
+  'dsh-src',
+  '.dsgs-installed.json',
 ]
 
 /** Признаки проекта по типу — чтобы отчёт называл вещи своими именами. */
@@ -269,18 +291,129 @@ export function buildSkeleton(dir, templatesDir) {
 }
 
 /**
+ * План переезда: что уйдёт в архив, что появится на его месте.
+ *
+ * Ничего не пишет. Нужен и для `--check`, и как основа для самой миграции.
+ * Отдельно от скелета, потому что это разные операции: скелет добавляет
+ * недостающее, переезд убирает лишнее.
+ */
+export function planMigrate(dir) {
+  const present = []
+  for (const name of DSGS_LEGACY) {
+    if (existsSync(join(dir, name))) present.push(name)
+  }
+
+  // AGENTS.md переезжает, только если это прежняя инструкция, а не карта:
+  // карта помечена первой строкой «# Карта проекта», и её трогать нечего.
+  const agents = join(dir, 'AGENTS.md')
+  let rewriteAgents = false
+  if (existsSync(agents)) {
+    try {
+      const head = readFileSync(agents, 'utf8').slice(0, 200)
+      rewriteAgents = !head.includes('# Карта проекта')
+    } catch {
+      rewriteAgents = true
+    }
+  }
+
+  return { present, rewriteAgents, archive: archiveName(dir) }
+}
+
+/** Имя каталога архива: дата плюс номер, если такой уже занят. */
+export function archiveName(dir) {
+  const date = new Date().toISOString().slice(0, 10)
+  let name = join(dir, '.archive', `dsgs-${date}`)
+  let counter = 2
+  while (existsSync(name)) {
+    name = join(dir, '.archive', `dsgs-${date}-${counter}`)
+    counter += 1
+  }
+  return name
+}
+
+/**
+ * Переносит наследство прежнего каркаса в `.archive/` и кладёт на его место
+ * карту проекта.
+ *
+ * Почему перенос, а не удаление: 4 МБ `.dsh/`, 3 МБ `.claude/` и 61 КБ
+ * инструкций — это история проекта. Решение обратимо, пока файлы лежат
+ * рядом; удаление обратимым не бывает.
+ */
+export function migrateProject(dir, templatesDir) {
+  const plan = planMigrate(dir)
+  if (plan.present.length === 0 && !plan.rewriteAgents) {
+    return { moved: [], created: [], archive: plan.archive, empty: true }
+  }
+
+  mkdirSync(plan.archive, { recursive: true })
+  const moved = []
+  for (const name of plan.present) {
+    const from = join(dir, name)
+    const to = join(plan.archive, name)
+    // Если в архиве уже есть такое имя, добавляем номер: перезапись истории
+    // архива недопустима.
+    let target = to
+    let counter = 2
+    while (existsSync(target)) {
+      target = `${to}-${counter}`
+      counter += 1
+    }
+    try {
+      renameSync(from, target)
+      moved.push(`${name} → ${relative(dir, target)}`)
+    } catch (error) {
+      moved.push(`${name}: не перенесено (${error instanceof Error ? error.message : String(error)})`)
+    }
+  }
+
+  const created = []
+  if (plan.rewriteAgents) {
+    const agents = join(dir, 'AGENTS.md')
+    const archiveAgents = join(plan.archive, 'AGENTS.md')
+    try {
+      if (existsSync(agents)) {
+        let target = archiveAgents
+        let counter = 2
+        while (existsSync(target)) {
+          target = `${archiveAgents}-${counter}`
+          counter += 1
+        }
+        renameSync(agents, target)
+        moved.push(`AGENTS.md → ${relative(dir, target)}`)
+      }
+      writeFileSync(agents, readFileSync(join(templatesDir, 'AGENTS.md'), 'utf8'), 'utf8')
+      created.push('AGENTS.md (карта проекта)')
+    } catch {
+      /* карта не записалась — отчёт об этом уже в moved */
+    }
+  }
+
+  return { moved, created, archive: plan.archive, empty: false }
+}
+
+/**
  * Копирует проект из другого каталога слиянием: существующие файлы не
  * перезаписываются. Символические ссылки не разыменовываются.
+ *
+ * Что не копируется:
+ *   1. Наследство прежнего каркаса — иначе в новую папку приедут 4 МБ
+ *      `.dsh/` с 89 скиллами, 3 МБ `.claude/` и `CLAUDE.md`, то есть ровно
+ *      то, от чего уходим.
+ *   2. Служебное и сборочное — тот же список, что у сканера. Раньше списки
+ *      расходились: сканер честно писал «22 178 файлов», а импорт тащил
+ *      `dist/` на 22 ГБ. Два ответа на один вопрос — это ошибка, а не
+ *      особенность.
  */
 export function importProject(fromDir, toDir, options = {}) {
-  const skip = new Set(['.git', 'node_modules', '.archive', 'var', '.verify-logs'])
-  const limit = options.limit ?? 20000
+  const skip = new Set([...SKIP_DIRS, ...DSGS_LEGACY, '.archive', '.verify-logs'])
+  const limit = options.limit ?? MAX_FILES
   const copied = []
   const kept = []
   let seen = 0
+  let truncated = false
 
   const walk = (relative) => {
-    if (seen > limit) return
+    if (truncated) return
     const source = join(fromDir, relative)
     let entries
     try {
@@ -289,7 +422,7 @@ export function importProject(fromDir, toDir, options = {}) {
       return
     }
     for (const entry of entries) {
-      if (seen > limit) return
+      if (truncated) return
       if (skip.has(entry.name)) continue
       const rel = relative === '' ? entry.name : `${relative}/${entry.name}`
       const from = join(fromDir, rel)
@@ -301,6 +434,12 @@ export function importProject(fromDir, toDir, options = {}) {
         continue
       }
       if (!entry.isFile()) continue
+      // Предел проверяется до копирования: `seen > limit` пускал на один
+      // файл больше, чем обещает имя `limit`.
+      if (seen >= limit) {
+        truncated = true
+        return
+      }
       seen += 1
       if (existsSync(to)) {
         kept.push(rel)
@@ -313,7 +452,7 @@ export function importProject(fromDir, toDir, options = {}) {
   }
 
   walk('')
-  return { copied, kept, truncated: seen > limit }
+  return { copied, kept, truncated }
 }
 
 /**

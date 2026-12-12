@@ -52,6 +52,7 @@
  *  15 — /init: три ветки, сканирование при импорте: готово
  *  16 — страница настроек: 4 вкладки, живые флаги: готово
  *  17 — preset era: состав агента без workflow и plugin_manager: готово
+ *  18 — переезд в новую папку: наследство DSGS в архив: готово
  *   остальные — не начаты
  */
 
@@ -74,7 +75,7 @@ import { parseYaml } from './yaml.mjs'
 export const name = 'dsh-era'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.15.0'
+const VERSION = '0.16.0'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
