@@ -26,6 +26,7 @@ const SUITES = [
   'settings.mjs',
   'preset.mjs',
   'migrate.mjs',
+  'rollback.mjs',
   'g1check.mjs',
 ]
 
