@@ -386,8 +386,16 @@ export function runWithChildProcess(argv, cwd, timeoutMs = 600000) {
 export function registerCommands(scoped, ctx, cfg, log, root) {
   const templatesDir = join(root, 'templates')
 
+  // Собираем имена по факту: лог обязан совпадать с тем, что зарегистрировано.
+  const names = []
+  const register = (definition) => {
+    names.push(definition.name)
+    return scoped.commands.register(definition)
+  }
+  const commands = { register }
+
   /** `/gdd` — проверка расхождений и сборка полного документа. */
-  scoped.commands.register({
+  commands.register({
     name: 'gdd',
     description:
       'Проверить документацию и собрать GDD из фрагментов; --check — только проверка, без записи',
@@ -490,7 +498,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   })
 
   /** `/sprint` — состояние плана работ: сводка, готовые задачи, блокеры, граф. */
-  scoped.commands.register({
+  commands.register({
     name: 'sprint',
     description:
       'Показать план работ: сводка, что готово к работе, блокеры; --graph — проверить зависимости, --all — все задачи',
@@ -573,7 +581,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   })
 
   /** `/deploy` — механическая часть выкладки. */
-  scoped.commands.register({
+  commands.register({
     name: 'deploy',
     description:
       'Выложить сборку: поднять версию, собрать, отправить на сервер; --no-bump — без подъёма версии',
@@ -623,7 +631,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
   })
 
   /** `/session-close` — журнал, чекпоинт, коммит. */
-  scoped.commands.register({
+  commands.register({
     name: 'session-close',
     description:
       'Закрыть сессию: записать журнал, обновить состояние, показать изменения git; --no-commit — без коммита',
@@ -680,7 +688,10 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
     },
   })
 
-  log.info('команды зарегистрированы: gdd, deploy, session-close')
+  // Список собирается по факту регистрации, а не пишется руками: жёсткая
+  // строка уже соврала — в логе не было /sprint, хотя команда работала.
+  // Лог, который расходится с действительностью, хуже отсутствия лога.
+  log.info(`команды зарегистрированы: ${names.join(', ')}`)
 }
 
 // Сборка и проверка документации живут в docs.mjs; здесь только реэкспорт,

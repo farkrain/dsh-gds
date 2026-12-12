@@ -264,6 +264,27 @@ await check('registerCommands: регистрирует четыре коман�
   assert.deepEqual(names, ['deploy', 'gdd', 'session-close', 'sprint'])
 })
 
+await check('лог называет ровно те команды, что зарегистрированы', () => {
+  const scoped = makeScoped()
+  const lines = []
+  const recording = {
+    info: (text) => lines.push(text),
+    warn: () => {},
+    error: () => {},
+    debug: () => {},
+  }
+  registerCommands(scoped, {}, cfg, recording, ROOT)
+  const line = lines.find((text) => text.includes('команды зарегистрированы'))
+  assert.ok(line !== undefined, 'строки о командах нет')
+  const registered = scoped.registered.map((c) => c.name).sort()
+  for (const name of registered) {
+    assert.ok(line.includes(name), `в логе нет ${name}: ${line}`)
+  }
+  // Обратное направление тоже важно: лог не должен обещать лишнего.
+  const mentioned = line.replace('команды зарегистрированы: ', '').split(',').map((s) => s.trim()).sort()
+  assert.deepEqual(mentioned, registered)
+})
+
 await check('registerCommands: у каждой есть описание и обработчик', () => {
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
