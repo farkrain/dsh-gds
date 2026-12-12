@@ -38,6 +38,15 @@ import {
   writeRoadmap,
 } from './sprint.mjs'
 import { addPending, closePending, pendingBrief, readPending } from './pending.mjs'
+import {
+  appendJournal,
+  buildState,
+  checkPlanLinks,
+  listJournals,
+  readJournal,
+  readPlan,
+  writeState,
+} from './memory.mjs'
 
 /** Число задач в плане. */
 function allTaskCount(data) {
@@ -593,7 +602,8 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
         if (args.flags.includes('--all')) {
           lines.push('', 'Все задачи:')
           for (const epic of data.epics) {
-            lines.push(`  ${epic.id} ${epic.title} [${epic.status}]`)
+            const planRef = typeof epic.plan === 'string' && epic.plan !== '' ? ` → ${epic.plan}` : ''
+            lines.push(`  ${epic.id} ${epic.title} [${epic.status}]${planRef}`)
             for (const story of epic.stories) {
               lines.push(`    ${story.id} ${story.title} [${story.status}]`)
               for (const task of story.tasks) lines.push(`      ${describeTask(task)}`)
@@ -658,6 +668,126 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
         return failure('Команды: /pending | /pending add «вопрос» | /pending close В-01 «решение»')
       } catch (error) {
         return failure(`pending не выполнен: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    },
+  })
+
+  /** `/state` — собрать `STATE.md` из плана, спринта и отложенных решений. */
+  commands.register({
+    name: 'state',
+    description:
+      'Пересобрать STATE.md — одну страницу «где мы»; --show — показать текущую, --plan — крупные задачи',
+    handler: (invocation) => {
+      try {
+        const args = parseArgs(invocation.rawInput)
+        const cwd = resolveCwd(invocation)
+        if (cwd === null) return failure(NO_CWD)
+
+        const planPath = resolve(cwd, cfg.memory.plan)
+        const statePath = resolve(cwd, cfg.memory.state)
+        const journalDir = resolve(cwd, cfg.memory.journal)
+
+        const plan = readPlan(planPath)
+
+        if (args.flags.includes('--show')) {
+          if (!existsSync(statePath)) return failure(`Нет файла: ${cfg.memory.state}`)
+          return result(readFileSync(statePath, 'utf8'))
+        }
+
+        if (args.flags.includes('--plan')) {
+          if (plan.items.length === 0) {
+            return result(`Крупных задач нет. Заполните ${cfg.memory.plan}.`)
+          }
+          const lines = [`Крупных задач: ${plan.items.length}`]
+          for (const item of plan.items) lines.push(`  [${item.status}] ${item.id} ${item.title}`)
+          return result(lines.join('\n'))
+        }
+
+        const read = readRoadmap(resolve(cwd, cfg.sprint.file))
+        if (!read.ok) return failure(read.reason)
+
+        const pending = readPending(resolve(cwd, cfg.sprint.pendingFile))
+        const links = checkPlanLinks(plan, read.data)
+        const text = buildState({
+          plan,
+          sprint: read.data,
+          pending,
+          journals: listJournals(journalDir),
+        })
+        writeState(statePath, text)
+
+        const lines = [`STATE.md собран: ${text.length} символов`]
+        if (text.length > 4000) lines.push('Внимание: больше бюджета в 4000 символов.')
+        if (links.findings.length > 0) {
+          lines.push('')
+          for (const item of links.findings) {
+            lines.push(`[${item.level === 'error' ? 'ОШИБКА' : 'предупр'}] ${item.where}: ${item.message}`)
+          }
+        }
+        return result(lines.join('\n'))
+      } catch (error) {
+        return failure(`state не выполнен: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    },
+  })
+
+  /** `/journal` — летопись по направлениям. */
+  commands.register({
+    name: 'journal',
+    description:
+      'Журнал по направлениям: список; add «направление» «что сделано» — записать; show «направление» — прочитать',
+    handler: (invocation) => {
+      try {
+        const args = parseArgs(invocation.rawInput)
+        const cwd = resolveCwd(invocation)
+        if (cwd === null) return failure(NO_CWD)
+        const dir = resolve(cwd, cfg.memory.journal)
+
+        const words = args.words
+        const action = words[0] ?? 'list'
+
+        if (action === 'list' || action === '') {
+          const journals = listJournals(dir)
+          if (journals.length === 0) return result('Журналов нет.')
+          const lines = [`Направлений: ${journals.length}`]
+          for (const item of journals) {
+            const read = readJournal(dir, item.direction)
+            const last = read.entries[0]
+            lines.push(
+              `  ${item.direction}: ${read.entries.length} записей, последняя: ` +
+                (last === undefined ? 'пусто' : `${last.date} — ${last.title}`),
+            )
+          }
+          return result(lines.join('\n'))
+        }
+
+        if (action === 'add') {
+          const direction = stripQuotes(words[1] ?? '')
+          const title = stripQuotes(words.slice(2).join(' '))
+          if (direction === '') return failure('Нужно направление: /journal add «бой» «что сделано»')
+          if (title === '') return failure('Нужно, что сделано: /journal add «бой» «что сделано»')
+          const added = appendJournal(dir, direction, { title })
+          if (!added.ok) return failure(added.reason)
+          return result(`Записано в журнал «${direction}»: ${title}`)
+        }
+
+        if (action === 'show') {
+          const direction = stripQuotes(words[1] ?? '')
+          if (direction === '') return failure('Нужно направление: /journal show «бой»')
+          const read = readJournal(dir, direction)
+          if (!read.ok) return failure(read.reason)
+          if (read.entries.length === 0) return result(`Журнал «${direction}» пуст.`)
+          const lines = [`Журнал «${direction}»: ${read.entries.length} записей`]
+          for (const entry of read.entries) {
+            lines.push('', `${entry.date} — ${entry.title}`)
+            if (entry.body !== '') lines.push(entry.body)
+          }
+          return result(lines.join('\n'))
+        }
+
+        return failure('Команды: /journal | /journal add «направление» «что сделано» | /journal show «направление»')
+      } catch (error) {
+        return failure(`journal не выполнен: ${error instanceof Error ? error.message : String(error)}`)
       }
     },
   })

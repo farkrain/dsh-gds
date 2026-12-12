@@ -46,6 +46,7 @@
  *   9 — Godot-слой: 7 инструментов, замена godot-bridge: готово
  *  10 — спринт, задачи, граф, блокеры: готово
  *  11 — асинхронный режим, отложенные решения: готово
+ *  12 — память: журнал, STATE.md, план крупных задач: готово
  *   остальные — не начаты
  */
 
@@ -64,7 +65,7 @@ import { cleanupGodot, registerGodotTools } from './tools.mjs'
 export const name = 'dsh-era'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.9.0'
+const VERSION = '0.10.0'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 

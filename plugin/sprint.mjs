@@ -105,6 +105,9 @@ export function normalizeRoadmap(raw) {
     if (typeof epic !== 'object' || epic === null) continue
     epic.id = typeof epic.id === 'string' ? epic.id : ''
     epic.title = typeof epic.title === 'string' ? epic.title : ''
+    // Ссылка на крупную задачу в docs/PLAN.md. Необязательна: план может
+    // существовать до того, как крупные задачи разложены по эпикам.
+    epic.plan = typeof epic.plan === 'string' ? epic.plan : ''
     epic.status = GROUP_STATUSES.includes(epic.status) ? epic.status : 'planned'
     epic.stories = Array.isArray(epic.stories) ? epic.stories : []
 
@@ -270,7 +273,6 @@ export function checkGraph(data) {
       }
     }
   }
-
   // Блокер, ссылающийся на неизвестную задачу.
   for (const blocker of data.blockers ?? []) {
     if (blocker === null || typeof blocker !== 'object') continue
