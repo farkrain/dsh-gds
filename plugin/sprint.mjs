@@ -124,6 +124,16 @@ export function normalizeRoadmap(raw) {
         task.title = typeof task.title === 'string' ? task.title : ''
         task.status = TASK_STATUSES.includes(task.status) ? task.status : 'todo'
         task.depends_on = Array.isArray(task.depends_on) ? task.depends_on.filter((x) => typeof x === 'string') : []
+        // Поля карточки для локальной модели (ТЗ §12.3 п.2). Необязательны:
+        // без них задача просто уйдёт на облако, и это будет названо.
+        task.where = typeof task.where === 'string' ? task.where : ''
+        task.done = typeof task.done === 'string' ? task.done : ''
+        task.excluded = typeof task.excluded === 'string' ? task.excluded : ''
+        task.estimated_tokens =
+          typeof task.estimated_tokens === 'number' && Number.isFinite(task.estimated_tokens)
+            ? task.estimated_tokens
+            : 0
+        task.splittable = task.splittable === true
       }
     }
   }

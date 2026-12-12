@@ -21,6 +21,7 @@ const SUITES = [
   'pending.mjs',
   'memory.mjs',
   'drift.mjs',
+  'models.mjs',
   'g1check.mjs',
 ]
 

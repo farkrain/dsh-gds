@@ -49,10 +49,35 @@ import {
   writeState,
 } from './memory.mjs'
 import { checkDrift, driftReport, readAllJournals, readIndexText } from './drift.mjs'
+import {
+  ROLE_TITLES,
+  describeRoles,
+  ensureServer,
+  resolveRoles,
+  routeTask,
+  serverStatus,
+  stopServer,
+} from './models.mjs'
 
 /** Число задач в плане. */
 function allTaskCount(data) {
   return allTasks(data).length
+}
+
+/**
+ * Карточка задачи для маршрутизации.
+ *
+ * В `sprint.yaml` поля карточки лежат прямо у задачи: `title`, `where`,
+ * `done`, `excluded`. Их отсутствие — не ошибка плана, а признак, что
+ * задача ещё не готова для локальной модели.
+ */
+export function taskCard(task) {
+  return {
+    title: typeof task?.title === 'string' ? task.title : '',
+    where: typeof task?.where === 'string' ? task.where : '',
+    done: typeof task?.done === 'string' ? task.done : '',
+    excluded: typeof task?.excluded === 'string' ? task.excluded : '',
+  }
 }
 
 /** Признаки того, что в каталоге уже есть проект. */
@@ -597,6 +622,19 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
           lines.push('', `Готово к работе: ${ready.length}`)
           for (const task of ready.slice(0, 10)) lines.push(`  ${describeTask(task)}`)
           if (ready.length > 10) lines.push(`  … и ещё ${ready.length - 10}`)
+
+          // Куда пойдёт первая задача: без этого маршрутизация выглядит
+          // случайной, а вопрос «почему на облако» задаётся каждый раз.
+          const first = ready[0]
+          const route = routeTask(
+            { card: taskCard(first), estimatedTokens: first.estimated_tokens, splittable: first.splittable },
+            cfg,
+          )
+          lines.push(
+            '',
+            `Маршрут первой задачи: ${ROLE_TITLES[route.role]} ` +
+              `(${route.local ? 'локальная' : 'облачная'}) — ${route.reason}`,
+          )
         } else if (summary.tasks > 0 && summary.counts.done < summary.tasks) {
           lines.push('', 'Готовых задач нет: все ждут зависимостей или решения по блокеру.')
         }
@@ -838,6 +876,95 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
         return result(driftReport(drift))
       } catch (error) {
         return failure(`drift не выполнен: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    },
+  })
+
+  /** `/models` — роли, маршрутизация, локальный сервер. */
+  commands.register({
+    name: 'models',
+    description:
+      'Показать роли и маршрут задачи; status — состояние сервера, start — поднять, stop — остановить',
+    handler: async (invocation) => {
+      try {
+        const args = parseArgs(invocation.rawInput)
+        const action = args.words[0] ?? 'show'
+
+        if (action === 'status') {
+          const status = await serverStatus(cfg.models.localBaseUrl)
+          const lines = []
+          if (status.up) {
+            lines.push(`Сервер отвечает: ${status.model || 'модель не названа'}`)
+            if (status.context > 0) lines.push(`Окно контекста: ${status.context}`)
+          } else {
+            lines.push(`Сервер не отвечает: ${status.error}`)
+            if (cfg.models.localBaseUrl === '') {
+              lines.push('Адрес не задан: models.localBaseUrl в конфигурации.')
+            }
+          }
+          return result(lines.join('\n'))
+        }
+
+        if (action === 'start') {
+          const ensured = await ensureServer(cfg)
+          const lines = [ensured.reason]
+          if (ensured.output !== '') {
+            lines.push('', 'Вывод скрипта:', ensured.output)
+          }
+          return ensured.ready ? result(lines.join('\n')) : failure(lines.join('\n'))
+        }
+
+        if (action === 'stop') {
+          const stopped = await stopServer(cfg)
+          const lines = [stopped.reason]
+          if (stopped.output !== '') lines.push('', 'Вывод скрипта:', stopped.output)
+          if (stopped.stillUp) {
+            lines.push(
+              '',
+              'Сервер не остановился. Это ложный успех скрипта, а не отказ плагина:',
+              'код возврата 0 при работающем сервере. Остановите вручную:',
+              `  strata launch --stop --preset dsh-iq3xxs-64k`,
+            )
+          }
+          return stopped.ok ? result(lines.join('\n')) : failure(lines.join('\n'))
+        }
+
+        const roles = resolveRoles(cfg.models)
+        const lines = ['Роли:', describeRoles(cfg)]
+
+        const directorReady = roles.director.ref !== null
+        const executorReady = roles.executor.ref !== null
+        if (!directorReady || !executorReady) {
+          lines.push(
+            '',
+            'Не все роли настроены: models.director и models.executor в конфигурации.',
+          )
+        }
+
+        if (cfg.models.localBaseUrl === '') {
+          lines.push(
+            '',
+            'Локальный сервер не настроен (models.localBaseUrl): маршрутизация на локальную',
+            'не работает, и задачи пойдут на облако. Это не ошибка, но и не экономия.',
+          )
+        } else {
+          const status = await serverStatus(cfg.models.localBaseUrl)
+          lines.push(
+            '',
+            status.up
+              ? `Локальный сервер: отвечает, ${status.model || 'модель не названа'}`
+              : `Локальный сервер: не отвечает (${status.error})`,
+          )
+        }
+
+        lines.push(
+          '',
+          'Маршрут по умолчанию: локальная, если карточка полная.',
+          'Нет карточки или не влезает — облако. Причина называется всегда.',
+        )
+        return result(lines.join('\n'))
+      } catch (error) {
+        return failure(`models не выполнен: ${error instanceof Error ? error.message : String(error)}`)
       }
     },
   })

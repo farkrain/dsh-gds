@@ -41,6 +41,13 @@ export const DEFAULTS = {
     localFirst: true,
     autoStartServer: true,
     stopBeforeBuild: true,
+    // Адрес и скрипт локального сервера. Пусто — маршрутизация на локальную
+    // не работает, и плагин скажет это прямо, а не подменит молча облаком.
+    localBaseUrl: '',
+    localContext: 0,
+    serverScript: '',
+    serverAction: 'iq3-64k',
+    stopAction: 'stop',
   },
   godot: { enabled: false, projectPath: '', executable: '', mcpReady: true },
   docs: {
@@ -131,6 +138,11 @@ export function normalizeConfig(config) {
       localFirst: bool(models.localFirst, DEFAULTS.models.localFirst),
       autoStartServer: bool(models.autoStartServer, DEFAULTS.models.autoStartServer),
       stopBeforeBuild: bool(models.stopBeforeBuild, DEFAULTS.models.stopBeforeBuild),
+      localBaseUrl: str(models.localBaseUrl, DEFAULTS.models.localBaseUrl),
+      localContext: num(models.localContext, DEFAULTS.models.localContext),
+      serverScript: str(models.serverScript, DEFAULTS.models.serverScript),
+      serverAction: str(models.serverAction, DEFAULTS.models.serverAction),
+      stopAction: str(models.stopAction, DEFAULTS.models.stopAction),
     },
     godot: {
       enabled: bool(godot.enabled, DEFAULTS.godot.enabled),
