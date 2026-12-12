@@ -26,7 +26,8 @@ window.__ModuleLoader__.load({
 
     /** Локальные подписи. */
     const RU = {
-      title: 'Проект',
+      title: 'Era: проект',
+      pageTitle: 'Рабочая среда Era',
       overview: 'Обзор',
       capabilities: 'Возможности',
       rules: 'Правила',
@@ -36,11 +37,16 @@ window.__ModuleLoader__.load({
       done: 'готово',
       doing: 'в работе',
       todo: 'к работе',
-      next: 'Следующая',
+      next: 'Следующая задача',
+      noReady: 'Готовых задач нет: все ждут или заблокированы',
+      alsoReady: 'ещё готовы',
+      blockedTasks: 'заблокировано',
+      dropped: 'отброшено',
       pending: 'Ждут решения',
       blockers: 'Блокеры',
       drift: 'Расхождения',
       noDrift: 'Расхождений нет',
+      planUnavailable: 'Данные плана недоступны',
       errors: 'ошибок',
       warnings: 'предупреждений',
       errorsForms: ['ошибка', 'ошибки', 'ошибок'],
@@ -48,15 +54,22 @@ window.__ModuleLoader__.load({
       loading: 'Загрузка…',
       failed: 'Не удалось прочитать настройки',
       retry: 'Повторить',
+      updatedAt: 'данные на',
+      pageDisabled: 'Страница настроек выключена в конфигурации',
       window: 'за 30 дней',
       never: 'ни разу',
       times: 'раз',
+      timesForms: ['раз', 'раза', 'раз'],
+      rarely: 'Редко использовались',
+      usageOff: 'учёт выключен',
+      usageOffHint: 'Учёт частоты выключен — данных за 30 дней нет, «не использовались» не определить',
       tools: 'Инструменты',
       skills: 'Скиллы',
       plugins: 'Плагины',
       unused: 'Не использовались',
       denials: 'Отказы guards',
       noDenials: 'Отказов не было',
+      of: 'из',
       restart: 'Применится после перезагрузки плагина',
       restartShort: 'после перезагрузки',
       pendingRestart: 'Ждёт перезагрузки',
@@ -64,19 +77,39 @@ window.__ModuleLoader__.load({
       rulesText: 'Ядро правил',
       chars: 'символов',
       tokens: 'токенов',
+      guardsOffHint: 'Машинные запреты выключены целиком — тумблеры ниже ничего не изменят',
+      appliedNow: 'Применено сразу',
+      appliedLater: 'Записано: применится после перезагрузки плагина',
+      appliesNow: 'действует сразу',
+      toggleFailed: 'Не удалось переключить',
+      resetTitle: 'Изменения на странице',
+      changedOnPage: 'Отличается от конфигурации профиля',
+      reset: 'Вернуть как в конфигурации',
+      resetDone: 'Все флаги возвращены к конфигурации профиля',
       director: 'директор',
       executor: 'исполнитель',
       reviewer: 'ревьюер',
+      roles: 'Роли',
       local: 'локальная',
       cloud: 'облачная',
       localFirst: 'Локальная первой',
+      sameAsExecutor: 'как исполнитель',
       server: 'Локальный сервер',
+      serverDown: 'Локальный сервер не отвечает',
+      noServerUrl: 'Адрес не задан',
+      model: 'Модель',
+      context: 'Контекст',
       on: 'вкл',
       off: 'выкл',
+      prompt: 'Правила в промте',
+      commands: 'Команды',
+      godot: 'Godot-инструменты',
+      docs: 'Документация',
     }
 
     const en = {
-      title: 'Project',
+      title: 'Era: project',
+      pageTitle: 'Era workspace',
       overview: 'Overview',
       capabilities: 'Capabilities',
       rules: 'Rules',
@@ -86,11 +119,16 @@ window.__ModuleLoader__.load({
       done: 'done',
       doing: 'in progress',
       todo: 'to do',
-      next: 'Next',
+      next: 'Next task',
+      noReady: 'No ready tasks: all are waiting or blocked',
+      alsoReady: 'also ready',
+      blockedTasks: 'blocked',
+      dropped: 'dropped',
       pending: 'Awaiting decision',
       blockers: 'Blockers',
       drift: 'Drift',
       noDrift: 'No drift found',
+      planUnavailable: 'Plan data unavailable',
       errors: 'errors',
       warnings: 'warnings',
       errorsForms: ['error', 'errors', 'errors'],
@@ -98,15 +136,22 @@ window.__ModuleLoader__.load({
       loading: 'Loading…',
       failed: 'Could not read settings',
       retry: 'Retry',
+      updatedAt: 'data as of',
+      pageDisabled: 'The settings page is disabled in the configuration',
       window: 'in 30 days',
       never: 'never',
       times: 'times',
+      timesForms: ['time', 'times', 'times'],
+      rarely: 'Rarely used',
+      usageOff: 'tracking off',
+      usageOffHint: 'Usage tracking is off — no 30-day data, so "never used" cannot be determined',
       tools: 'Tools',
       skills: 'Skills',
       plugins: 'Plugins',
       unused: 'Never used',
       denials: 'Guard denials',
       noDenials: 'No denials',
+      of: 'of',
       restart: 'Applies after the plugin reloads',
       restartShort: 'after reload',
       pendingRestart: 'Awaiting reload',
@@ -114,23 +159,58 @@ window.__ModuleLoader__.load({
       rulesText: 'Core rules',
       chars: 'chars',
       tokens: 'tokens',
+      guardsOffHint: 'Machine guards are disabled entirely — the switches below change nothing',
+      appliedNow: 'Applied immediately',
+      appliedLater: 'Saved: applies after the plugin reloads',
+      appliesNow: 'takes effect immediately',
+      toggleFailed: 'Could not switch',
+      resetTitle: 'Changes on this page',
+      changedOnPage: 'Differs from the profile configuration',
+      reset: 'Reset to the profile configuration',
+      resetDone: 'All flags reset to the profile configuration',
       director: 'director',
       executor: 'executor',
       reviewer: 'reviewer',
+      roles: 'Roles',
       local: 'local',
       cloud: 'cloud',
       localFirst: 'Local first',
+      sameAsExecutor: 'same as executor',
       server: 'Local server',
+      serverDown: 'The local server is not responding',
+      noServerUrl: 'No address configured',
+      model: 'Model',
+      context: 'Context',
       on: 'on',
       off: 'off',
+      prompt: 'Rules in the prompt',
+      commands: 'Commands',
+      godot: 'Godot tools',
+      docs: 'Documentation build',
     }
 
     // ── стили ────────────────────────────────────────────────────────────────
-    // Только токены темы: литеральные цвета сломали бы тёмную тему.
+    // Только токены темы установленного DSH. Имена проверены по списку
+    // токенов 0.2.2-rc.3: выдуманное имя молча уходит в fallback, и тогда
+    // «только токены» превращается в «никакого оформления» — рамки цветом
+    // текста, приглушённый текст неотличим от обычного, ошибка не красная.
+    // Тест сверяет каждое имя со списком из установленного пакета.
+
+    const C = {
+      stroke: 'var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2, currentColor))',
+      fill: 'var(--dsw-alias-settings-card-fill, transparent)',
+      border: 'var(--dsw-alias-border-l2, currentColor)',
+      primary: 'var(--dsw-alias-label-primary, inherit)',
+      secondary: 'var(--dsw-alias-label-secondary, inherit)',
+      tertiary: 'var(--dsw-alias-label-tertiary, inherit)',
+      error: 'var(--dsw-alias-label-error, var(--dsw-alias-state-error-primary, inherit))',
+      brand: 'var(--dsw-alias-brand-primary, currentColor)',
+      radius: 'var(--dsw-radius-lg, 8px)',
+    }
 
     const S = {
-      root: { display: 'flex', flexDirection: 'column', gap: '16px', padding: '4px 0' },
-      tabs: { display: 'flex', gap: '4px', borderBottom: '1px solid var(--dsw-alias-border-subtle, currentColor)' },
+      root: { display: 'flex', flexDirection: 'column', gap: '16px', padding: '4px 0', color: C.primary },
+      tabs: { display: 'flex', gap: '4px', borderBottom: `1px solid ${C.border}` },
       tab: {
         appearance: 'none',
         background: 'none',
@@ -138,18 +218,19 @@ window.__ModuleLoader__.load({
         borderBottom: '2px solid transparent',
         padding: '8px 12px',
         cursor: 'pointer',
-        color: 'var(--dsw-alias-text-secondary, inherit)',
+        color: C.secondary,
         fontSize: '13px',
         fontFamily: 'inherit',
       },
       tabActive: {
-        color: 'var(--dsw-alias-text-primary, inherit)',
-        borderBottomColor: 'var(--dsw-alias-accent, currentColor)',
+        color: C.primary,
+        borderBottomColor: C.brand,
         fontWeight: 500,
       },
       card: {
-        border: '1px solid var(--dsw-alias-border-subtle, currentColor)',
-        borderRadius: '8px',
+        border: `0.5px solid ${C.stroke}`,
+        borderRadius: C.radius,
+        background: C.fill,
         padding: '12px 14px',
         display: 'flex',
         flexDirection: 'column',
@@ -160,10 +241,11 @@ window.__ModuleLoader__.load({
         fontWeight: 600,
         letterSpacing: '0.02em',
         textTransform: 'uppercase',
-        color: 'var(--dsw-alias-text-secondary, inherit)',
+        color: C.secondary,
       },
       row: { display: 'flex', justifyContent: 'space-between', gap: '12px', fontSize: '13px' },
-      muted: { color: 'var(--dsw-alias-text-secondary, inherit)', fontSize: '12px' },
+      muted: { color: C.secondary, fontSize: '12px' },
+      faint: { color: C.tertiary, fontSize: '12px' },
       list: { display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px' },
       toggle: {
         display: 'flex',
@@ -172,18 +254,50 @@ window.__ModuleLoader__.load({
         fontSize: '13px',
         cursor: 'pointer',
       },
-      switch: {
-        appearance: 'none',
-        width: '32px',
-        height: '18px',
-        borderRadius: '9px',
-        border: '1px solid var(--dsw-alias-border-subtle, currentColor)',
-        background: 'var(--dsw-alias-surface-raised, transparent)',
-        position: 'relative',
-        cursor: 'pointer',
-        flex: '0 0 auto',
+      error: { color: C.error, fontSize: '13px' },
+      notice: {
+        border: `0.5px solid ${C.stroke}`,
+        borderRadius: C.radius,
+        background: C.fill,
+        padding: '10px 12px',
+        fontSize: '12px',
+        color: C.secondary,
       },
-      error: { color: 'var(--dsw-alias-text-danger, inherit)', fontSize: '13px' },
+      next: { fontSize: '15px', fontWeight: 600, color: C.primary },
+      button: {
+        appearance: 'none',
+        border: `0.5px solid ${C.border}`,
+        borderRadius: C.radius,
+        background: C.fill,
+        color: C.primary,
+        padding: '6px 12px',
+        fontSize: '13px',
+        fontFamily: 'inherit',
+        cursor: 'pointer',
+      },
+    }
+
+    /**
+     * Время в виде «12.12, 14:03».
+     *
+     * Полная ISO-строка с миллисекундами и Z занимает место и ничего не
+     * сообщает: журнал смотрят, чтобы понять «когда примерно», а не
+     * «в какую миллисекунду».
+     */
+    function shortTime(value) {
+      if (typeof value !== 'string' || value === '') return ''
+      const date = new Date(value)
+      if (Number.isNaN(date.getTime())) return value
+      const two = (n) => String(n).padStart(2, '0')
+      return `${two(date.getDate())}.${two(date.getMonth() + 1)}, ${two(date.getHours())}:${two(date.getMinutes())}`
+    }
+
+    /** Обрезает текст по границе слова, добавляя многоточие. */
+    function clip(text, limit) {
+      if (text.length <= limit) return text
+      const cut = text.slice(0, limit)
+      const space = cut.lastIndexOf(' ')
+      return `${space > limit * 0.6 ? cut.slice(0, space) : cut}…`
     }
 
     function card(title, children) {
@@ -220,8 +334,10 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { style: S.root },
+        // Заголовок проблем был «Расхождения», хотя это «план не прочитан».
+        // Разные вещи должны называться по-разному.
         data.problems.length > 0
-          ? card(t.drift, h('div', { style: S.list }, data.problems.map((item, i) => h('div', { key: i }, item))))
+          ? card(t.planUnavailable, h('div', { style: S.list }, data.problems.map((item, i) => h('div', { key: i }, item))))
           : null,
         h(
           'div',
@@ -236,12 +352,28 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: S.list },
-                h('div', { style: S.row }, h('span', null, t.done), h('span', null, `${sprint.done} / ${sprint.tasks} (${sprint.percent}%)`)),
+                // Следующая задача — первым и заметным: это ответ на вопрос
+                // «что делать», ради которого страницу и открывают.
+                sprint.next === null
+                  ? h('div', { style: S.muted }, t.noReady)
+                  : h(
+                      'div',
+                      { style: S.list },
+                      h('div', { style: S.faint }, t.next),
+                      h('div', { style: S.next }, `${sprint.next.id} ${sprint.next.title}`),
+                      sprint.readyTotal > 1
+                        ? h('div', { style: S.faint }, `${t.alsoReady}: ${sprint.ready.slice(1).map((task) => task.id).join(', ')}`)
+                        : null,
+                    ),
+                h('div', { style: S.row }, h('span', null, t.done), h('span', null, `${sprint.done} / ${sprint.active} (${sprint.percent}%)`)),
+                sprint.dropped === 0
+                  ? null
+                  : h('div', { style: S.faint }, `${t.dropped}: ${sprint.dropped}`),
                 h('div', { style: S.row }, h('span', null, t.doing), h('span', null, String(sprint.doing))),
                 h('div', { style: S.row }, h('span', null, t.todo), h('span', null, String(sprint.todo))),
-                sprint.next === null
+                sprint.blocked === 0
                   ? null
-                  : h('div', { style: S.muted }, `${t.next}: ${sprint.next.id} ${sprint.next.title}`),
+                  : h('div', { style: S.row }, h('span', null, t.blockedTasks), h('span', null, String(sprint.blocked))),
               ),
             ),
         data.pending.length === 0
@@ -285,6 +417,10 @@ window.__ModuleLoader__.load({
     }
 
     function Capabilities({ data, t, onToggle, busy }) {
+      // Без учёта частоты все счётчики нулевые, и «ни разу» было бы
+      // утверждением о ненужности, основанным на отсутствии данных.
+      const usageOn = data.usageEnabled === true
+
       const group = (title, rows) =>
         card(
           title,
@@ -298,7 +434,15 @@ window.__ModuleLoader__.load({
                     'div',
                     { key: item.name, style: S.row },
                     h('span', null, item.title),
-                    h('span', { style: S.muted }, item.window === 0 ? t.never : `${item.window} ${t.times} · ${t.window}`),
+                    h(
+                      'span',
+                      { style: S.muted },
+                      !usageOn
+                        ? t.usageOff
+                        : item.window === 0
+                          ? t.never
+                          : plural(item.window, t.timesForms),
+                    ),
                   ),
                 ),
               ),
@@ -307,6 +451,9 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { style: S.root },
+        usageOn
+          ? null
+          : h('div', { style: S.notice }, `${t.usageOffHint} (tools.trackUsage: true)`),
         // Модули: тумблеры, которые применяются при следующей активации.
         // Пометка обязательна — иначе тумблер выглядел бы мгновенным.
         card(
@@ -338,12 +485,23 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: S.list },
-                data.pending.map((item) =>
-                  h('div', { key: item.scope, style: S.muted }, `${item.scope}: ${item.value ? t.on : t.off}`),
-                ),
+                // Человеческие названия, а не ключи конфигурации.
+                data.pending.map((item) => {
+                  const module = data.modules.find((row) => row.scope === item.scope)
+                  return h(
+                    'div',
+                    { key: item.scope, style: S.muted },
+                    `${module ? module.title : item.scope}: ${item.value ? t.on : t.off}`,
+                  )
+                }),
               ),
             ),
-        data.unused.length === 0 ? null : card(`${t.unused}: ${data.unused.length}`, h('div', { style: S.muted }, data.unused.join(', '))),
+        usageOn && data.unused.length > 0
+          ? card(`${t.unused}: ${data.unused.length}`, h('div', { style: S.muted }, data.unused.join(', ')))
+          : null,
+        usageOn && data.rarely.length > 0
+          ? card(`${t.rarely}: ${data.rarely.length}`, h('div', { style: S.muted }, data.rarely.join(', ')))
+          : null,
         group(t.tools, data.tools),
         group(t.skills, data.skills),
         data.plugins.length === 0
@@ -354,7 +512,12 @@ window.__ModuleLoader__.load({
                 'div',
                 { style: S.list },
                 data.plugins.map((item) =>
-                  h('div', { key: item.name, style: S.row }, h('span', null, item.name), h('span', { style: S.muted }, item.enabled ? t.on : t.off)),
+                  h(
+                    'div',
+                    { key: item.name, style: S.row },
+                    h('span', null, item.name),
+                    h('span', { style: S.muted }, item.enabled ? t.on : t.off),
+                  ),
                 ),
               ),
             ),
@@ -376,12 +539,18 @@ window.__ModuleLoader__.load({
               wordBreak: 'break-word',
               fontSize: '12px',
               lineHeight: 1.5,
-              color: 'var(--dsw-alias-text-secondary, inherit)',
+              color: C.secondary,
               maxHeight: '220px',
               overflow: 'auto',
             },
           }, data.rules.preview),
         ),
+        // Если модуль запретов выключен целиком, тумблеры ниже инертны:
+        // ни одного guard в процессе нет. Сказать об этом обязательно —
+        // иначе человек переключает и думает, что что-то произошло.
+        data.guardsEnabled
+          ? null
+          : h('div', { style: S.notice }, `${t.guardsOffHint} (guards.enabled: true)`),
         card(
           t.rules,
           h(
@@ -394,7 +563,7 @@ window.__ModuleLoader__.load({
                 h('input', {
                   type: 'checkbox',
                   checked: row.enabled,
-                  disabled: busy === row.key,
+                  disabled: busy === row.key || !data.guardsEnabled,
                   onChange: (event) => onToggle(row.key, event.target.checked),
                   style: { margin: 0 },
                 }),
@@ -405,14 +574,18 @@ window.__ModuleLoader__.load({
           ),
         ),
         card(
-          `${t.denials}: ${data.denials.length}`,
+          data.denials.length === 0 ? t.denials : `${t.denials}: ${data.denials.length}${data.denialsTotal > data.denials.length ? ` ${t.of} ${data.denialsTotal}` : ''}`,
           data.denials.length === 0
             ? h('div', { style: S.muted }, t.noDenials)
             : h(
                 'div',
                 { style: S.list },
                 data.denials.slice(0, 10).map((entry, i) =>
-                  h('div', { key: i, style: S.muted }, `${entry.at ?? ''} ${entry.tool ?? ''}: ${String(entry.reason ?? '').slice(0, 80)}`),
+                  h(
+                    'div',
+                    { key: i, style: S.muted },
+                    `${shortTime(entry.at)} ${entry.tool ?? ''}: ${clip(String(entry.reason ?? ''), 80)}`,
+                  ),
                 ),
               ),
         ),
@@ -421,20 +594,21 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: S.list },
+            // Человеческие названия вместо ключей конфигурации.
             Object.entries(data.restartRequired).map(([key, why]) =>
-              h('div', { key, style: S.muted }, `${key} — ${why}`),
+              h('div', { key, style: S.muted }, `${t[key] ?? key} — ${why}`),
             ),
           ),
         ),
       )
     }
 
-    function Models({ data, t }) {
+    function Models({ data, t, onToggle, busy, onReset, changed }) {
       return h(
         'div',
         { style: S.root },
         card(
-          t.title,
+          t.roles,
           h(
             'div',
             { style: S.list },
@@ -443,25 +617,72 @@ window.__ModuleLoader__.load({
                 'div',
                 { key: row.role, style: S.row },
                 h('span', null, t[row.role] ?? row.role),
-                h('span', { style: S.muted }, `${row.model === '' ? '—' : row.model} · ${row.local ? t.local : t.cloud}${row.sameAsExecutor ? ' (=)' : ''}`),
+                h(
+                  'span',
+                  { style: S.muted },
+                  `${row.model === '' ? '—' : row.model} · ${row.local ? t.local : t.cloud}${row.sameAsExecutor ? ` (${t.sameAsExecutor})` : ''}`,
+                ),
               ),
             ),
           ),
         ),
+        // Ручка переключения существовала на маршруте, но не в интерфейсе:
+        // единственным способом оставалась команда /settings local.
         card(
           t.localFirst,
-          h('div', { style: S.list }, h('div', null, data.localFirst ? t.on : t.off)),
+          h(
+            'label',
+            { style: S.toggle },
+            h('input', {
+              type: 'checkbox',
+              checked: data.localFirst,
+              disabled: busy === 'localFirst',
+              onChange: (event) => onToggle('localFirst', event.target.checked),
+              style: { margin: 0 },
+            }),
+            h('span', null, data.localFirst ? t.on : t.off),
+            h('span', { style: S.muted }, t.appliesNow),
+          ),
         ),
         card(
           t.server,
           h(
             'div',
             { style: S.list },
-            h('div', { style: S.muted }, data.localBaseUrl === '' ? '—' : data.localBaseUrl),
-            h('div', { style: S.muted }, data.server.up ? `${data.server.model} · ${data.server.context}` : String(data.server.error ?? '')),
+            h('div', { style: S.muted }, data.localBaseUrl === '' ? t.noServerUrl : data.localBaseUrl),
+            data.server.up
+              ? h(
+                  'div',
+                  { style: S.list },
+                  h('div', { style: S.muted }, `${t.model}: ${data.server.model}`),
+                  h('div', { style: S.muted }, `${t.context}: ${formatContext(data.server.context || data.localContext)}`),
+                )
+              : h('div', { style: S.muted }, t.serverDown),
           ),
         ),
+        changed > 0
+          ? card(
+              t.resetTitle,
+              h(
+                'div',
+                { style: S.list },
+                h('div', { style: S.muted }, `${t.changedOnPage}: ${changed}`),
+                h(
+                  'button',
+                  { type: 'button', style: S.button, onClick: onReset },
+                  t.reset,
+                ),
+              ),
+            )
+          : null,
       )
+    }
+
+    /** Контекст в тысячах токенов: «128K» читается, «131072» — нет. */
+    function formatContext(value) {
+      const n = Number(value)
+      if (!Number.isFinite(n) || n <= 0) return '—'
+      return n >= 1024 ? `${Math.round(n / 1024)}K` : String(n)
     }
 
     // ── корневой компонент ───────────────────────────────────────────────────
@@ -470,9 +691,21 @@ window.__ModuleLoader__.load({
       const [tab, setTab] = React.useState('overview')
       const [state, setState] = React.useState({ status: 'loading', data: null, error: '' })
       const [busy, setBusy] = React.useState('')
+      const [notice, setNotice] = React.useState('')
+      const [refreshing, setRefreshing] = React.useState(false)
 
-      const load = React.useCallback(() => {
-        setState({ status: 'loading', data: null, error: '' })
+      /**
+       * Читает снимок.
+       *
+       * `quiet` — обновление без сброса экрана: после переключения тумблера
+       * нельзя показывать «Загрузка…» вместо всей страницы. Снимок считает
+       * расхождения по всем фрагментам документации и ждёт /health
+       * локального сервера, так что мигание могло длиться секундами.
+       */
+      const load = React.useCallback((quiet) => {
+        if (quiet === true) setRefreshing(true)
+        else setState({ status: 'loading', data: null, error: '' })
+
         fetch(API, { headers: { accept: 'application/json' } })
           .then((response) => {
             if (!response.ok) throw new Error(`HTTP ${response.status}`)
@@ -483,14 +716,31 @@ window.__ModuleLoader__.load({
             setState({ status: 'ready', data: body.data, error: '' })
           })
           .catch((error) => {
-            setState({ status: 'failed', data: null, error: error instanceof Error ? error.message : String(error) })
+            // При тихом обновлении старые данные остаются на экране, а ошибка
+            // уходит в строку уведомления: терять показанное из-за сбоя
+            // обновления незачем.
+            if (quiet === true) {
+              setNotice(`${t.failed}: ${error instanceof Error ? error.message : String(error)}`)
+            } else {
+              setState({ status: 'failed', data: null, error: error instanceof Error ? error.message : String(error) })
+            }
           })
-      }, [])
+          .finally(() => setRefreshing(false))
+      }, [t])
 
-      React.useEffect(load, [load])
+      React.useEffect(() => {
+        load(false)
+      }, [load])
 
+      /**
+       * Переключение флага.
+       *
+       * Ошибка больше не проглатывается: раньше `catch(() => load())`
+       * оставлял человека с вернувшимся тумблером и без объяснения.
+       */
       const toggle = React.useCallback((key, value) => {
         setBusy(key)
+        setNotice('')
         fetch(`${API}/toggle`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -499,13 +749,30 @@ window.__ModuleLoader__.load({
           .then((response) => response.json())
           .then((body) => {
             if (body.ok !== true) throw new Error(body.error ?? 'отказ')
-            // После переключения перечитываем снимок: страница должна
-            // показывать то же, что теперь действует, а не своё мнение.
-            load()
+            setNotice(body.live === true ? t.appliedNow : t.appliedLater)
+            load(true)
           })
-          .catch(() => load())
+          .catch((error) => {
+            setNotice(`${t.toggleFailed}: ${error instanceof Error ? error.message : String(error)}`)
+            load(true)
+          })
           .finally(() => setBusy(''))
-      }, [load])
+      }, [load, t])
+
+      /** Возврат всех флагов к конфигурации профиля. */
+      const reset = React.useCallback(() => {
+        setBusy('reset')
+        fetch(`${API}/reset`, { method: 'POST' })
+          .then((response) => response.json())
+          .then((body) => {
+            if (body.ok !== true) throw new Error(body.error ?? 'отказ')
+            setNotice(t.resetDone)
+            load(true)
+          })
+          .catch((error) => setNotice(`${t.toggleFailed}: ${error instanceof Error ? error.message : String(error)}`))
+          .finally(() => setBusy(''))
+      }, [load, t])
+
       if (state.status === 'loading') {
         return h('div', { style: S.root }, h('div', { style: S.muted }, t.loading))
       }
@@ -515,16 +782,39 @@ window.__ModuleLoader__.load({
           'div',
           { style: S.root },
           h('div', { style: S.error }, `${t.failed}: ${state.error}`),
-          h('button', { type: 'button', onClick: load }, t.retry),
+          h('button', { type: 'button', style: S.button, onClick: () => load(false) }, t.retry),
         )
       }
 
       const data = state.data
+
+      // Страница выключена в конфигурации: маршрут отвечает всегда, поэтому
+      // это не ошибка, а состояние с точным указанием, что включить.
+      if (data.pageEnabled === false) {
+        return h(
+          'div',
+          { style: S.root },
+          h('div', { style: S.notice }, `${t.pageDisabled} — page.enabled: true в cordis.patch.yml профиля.`),
+        )
+      }
+
       const tabs = [
         ['overview', t.overview, () => h(Overview, { data: data.overview, t })],
         ['capabilities', t.capabilities, () => h(Capabilities, { data: data.capabilities, t, onToggle: toggle, busy })],
         ['rules', t.rules, () => h(Rules, { data: data.rules, t, onToggle: toggle, busy })],
-        ['models', t.models, () => h(Models, { data: data.models, t, onToggle: toggle, busy })],
+        [
+          'models',
+          t.models,
+          () =>
+            h(Models, {
+              data: data.models,
+              t,
+              onToggle: toggle,
+              busy,
+              onReset: reset,
+              changed: (data.capabilities.pending ?? []).length,
+            }),
+        ],
       ]
 
       const current = tabs.find(([key]) => key === tab) ?? tabs[0]
@@ -532,6 +822,19 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { style: S.root },
+        h(
+          'div',
+          { style: S.row },
+          h('span', { style: S.cardTitle }, t.pageTitle),
+          h(
+            'span',
+            { style: S.faint },
+            `${t.updatedAt}: ${shortTime(data.updated)}${refreshing ? ` · ${t.loading}` : ''}`,
+          ),
+        ),
+        notice === ''
+          ? null
+          : h('div', { style: S.notice, role: 'status', 'aria-live': 'polite' }, notice),
         h(
           'div',
           { style: S.tabs, role: 'tablist' },
@@ -542,15 +845,42 @@ window.__ModuleLoader__.load({
                 key,
                 type: 'button',
                 role: 'tab',
+                id: `era-tab-${key}`,
                 'aria-selected': key === tab,
+                'aria-controls': `era-panel-${key}`,
+                tabIndex: key === tab ? 0 : -1,
                 style: key === tab ? { ...S.tab, ...S.tabActive } : S.tab,
                 onClick: () => setTab(key),
+                // Стрелки и Home/End: паттерн вкладок APG. Без этого
+                // клавиатурой переключаются только Tab-ом, а стрелки молчат.
+                onKeyDown: (event) => {
+                  const index = tabs.findIndex(([name]) => name === key)
+                  let next = -1
+                  if (event.key === 'ArrowRight') next = (index + 1) % tabs.length
+                  else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length
+                  else if (event.key === 'Home') next = 0
+                  else if (event.key === 'End') next = tabs.length - 1
+                  if (next < 0) return
+                  event.preventDefault()
+                  setTab(tabs[next][0])
+                  const button = event.currentTarget?.parentElement?.children?.[next]
+                  if (button !== undefined && typeof button.focus === 'function') button.focus()
+                },
               },
               label,
             ),
           ),
         ),
-        current[2](),
+        h(
+          'div',
+          {
+            role: 'tabpanel',
+            id: `era-panel-${current[0]}`,
+            'aria-labelledby': `era-tab-${current[0]}`,
+            style: S.root,
+          },
+          current[2](),
+        ),
       )
     }
 
@@ -564,10 +894,29 @@ window.__ModuleLoader__.load({
 
         // Подписи читаются из словаря на каждый рендер: при смене языка
         // страница перерисовывается вместе с остальным интерфейсом.
+        /**
+         * Активный язык.
+         *
+         * `ctx.locale.current` не существует: у сервиса локали есть
+         * `getSnapshot()`, где поле `active` — идентификатор языка. Раньше
+         * здесь стоял несуществующий метод, из-за чего английский словарь
+         * был мёртвым кодом, а страница всегда говорила по-русски.
+         */
+        const activeLocale = () => {
+          try {
+            const snapshot = ctx.locale.getSnapshot?.()
+            const active = snapshot?.active
+            return typeof active === 'string' ? active : 'ru'
+          } catch {
+            return 'ru'
+          }
+        }
+
+        // Подписи читаются из словаря на каждый рендер: при смене языка
+        // страница перерисовывается вместе с остальным интерфейсом.
         const t = new Proxy({}, {
           get(_target, key) {
-            const dict = ctx.locale.current?.() ?? 'ru'
-            const table = dict === 'en' ? en : RU
+            const table = activeLocale() === 'en' ? en : RU
             return table[key] ?? RU[key] ?? String(key)
           },
         })
@@ -580,7 +929,7 @@ window.__ModuleLoader__.load({
                   name: 'settings.section',
                   id: 'era',
                   order: 70,
-                  label: () => (ctx.locale.current?.() === 'en' ? en.title : RU.title),
+                  label: () => (activeLocale() === 'en' ? en.title : RU.title),
                   locale: NS,
                 },
                 function EraSection() {
@@ -589,6 +938,43 @@ window.__ModuleLoader__.load({
               ),
             ),
           'dsh-era: страница настроек',
+        )
+
+        // Иконка раздела: без неё оболочка рисует шестерёнку по умолчанию,
+        // и раздел не отличается от служебных.
+        ctx.effect(
+          () =>
+            ctx.slots.inject('settings.section.icon', () =>
+              ctx.slots.register(
+                {
+                  name: 'settings.section.icon',
+                  id: 'era',
+                  order: 70,
+                  label: () => RU.title,
+                  locale: NS,
+                },
+                function EraIcon({ size }) {
+                  const edge = typeof size === 'number' ? size : 20
+                  return h(
+                    'svg',
+                    {
+                      viewBox: '0 0 24 24',
+                      width: edge,
+                      height: edge,
+                      fill: 'none',
+                      stroke: 'currentColor',
+                      strokeWidth: 1.6,
+                      strokeLinecap: 'round',
+                      strokeLinejoin: 'round',
+                      'aria-hidden': true,
+                      focusable: false,
+                    },
+                    h('path', { d: 'M4 19V7l5 4 5-8 5 8-5 4v4z' }),
+                  )
+                },
+              ),
+            ),
+          'dsh-era: иконка раздела',
         )
       },
     }

@@ -32,3 +32,8 @@ export function stateFile(name) {
   }
   return join(dir, name)
 }
+
+/** Корень DSH: `$DSH_HOME` или `~/.dsh`. */
+export function dshHome() {
+  return process.env.DSH_HOME || join(homedir(), '.dsh')
+}

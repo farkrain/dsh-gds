@@ -312,11 +312,17 @@ export function sprintSummary(data) {
     epics: (data.epics ?? []).length,
     stories: (data.epics ?? []).reduce((sum, epic) => sum + (epic.stories ?? []).length, 0),
     tasks: tasks.length,
+    // Активные — все, кроме отброшенных. Отброшенная задача не является
+    // незакрытой работой, и держать её в знаменателе значит занижать процент:
+    // 5 сделано из 7 активных (71 %), а не 5 из 10 (50 %) при трёх отброшенных.
+    active: tasks.length - counts.dropped,
     counts,
     ready: ready.length,
     next: ready[0] ?? null,
     blockers: activeBlockers,
-    done: tasks.length === 0 ? 0 : Math.round((counts.done / tasks.length) * 100),
+    done: tasks.length - counts.dropped === 0
+      ? 0
+      : Math.round((counts.done / (tasks.length - counts.dropped)) * 100),
   }
 }
 

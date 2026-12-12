@@ -54,7 +54,7 @@
  *   остальные — не начаты
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -65,7 +65,7 @@ import { applyPending, effectiveGuards, effectiveLocalFirst, readLive, writeLive
 import { makeLogger } from './logger.mjs'
 import { registerRoute } from './page.mjs'
 import { registerSkills } from './skills.mjs'
-import { stateFile } from './state.mjs'
+import { dshHome, stateFile } from './state.mjs'
 import { cleanupGodot, registerGodotTools } from './tools.mjs'
 import { makeCounter } from './usage.mjs'
 
@@ -167,6 +167,52 @@ function applyRestriction(scoped, deny, log) {
   log.info(`маска применена частично: ${applied} из ${deny.length}`)
 }
 
+/**
+ * Читает список плагинов профиля: что включено, что выключено.
+ *
+ * Зачем с диска: вкладка «Возможности» показывает сторонние плагины и их
+ * состояние. Угадывать по конфигурации нельзя — она может обещать то, что
+ * не поднялось. Читаем тот же файл, который применяет загрузчик.
+ *
+ * Ошибки глотаются: страница настроек не должна падать из-за того, что
+ * файл профиля недоступен.
+ */
+function readProfilePlugins() {
+  try {
+    const home = dshHome()
+    const profiles = join(home, 'profiles')
+    if (!existsSync(profiles)) return []
+    const rows = []
+    for (const name of readdirSync(profiles)) {
+      const file = join(profiles, name, 'cordis.patch.yml')
+      if (!existsSync(file)) continue
+      const text = readFileSync(file, 'utf8')
+      // Строки вида `- id: имя` и `enabled: false` рядом с ними.
+      let current = null
+      for (const line of text.split('\n')) {
+        const idMatch = /^\s*-?\s*id:\s*([^\s#]+)/.exec(line)
+        if (idMatch !== null) {
+          if (current !== null) rows.push(current)
+          current = { name: idMatch[1].replace(/['"]/g, ''), enabled: true, note: name }
+          continue
+        }
+        if (current === null) continue
+        const enabledMatch = /^\s*enabled:\s*(true|false)/.exec(line)
+        if (enabledMatch !== null) current.enabled = enabledMatch[1] === 'true'
+        const nameMatch = /^\s*name:\s*([^\s#]+)/.exec(line)
+        if (nameMatch !== null && nameMatch[1] !== '') {
+          current.note = `${name}: ${nameMatch[1].replace(/['"]/g, '')}`
+        }
+      }
+      if (current !== null) rows.push(current)
+      break // одного профиля достаточно: остальные — копии
+    }
+    return rows
+  } catch {
+    return []
+  }
+}
+
 export function apply(ctx, config) {
   const log = makeLogger(ctx, ROOT)
   // Отложенные переключения накладываются до всего остального: если человек
@@ -185,7 +231,10 @@ export function apply(ctx, config) {
   // обещание конфигурации.
   const registered = { tools: [], skills: [], plugins: [] }
   const sessionCwd = { value: '' }
-  let skillsList = []
+
+  // Сторонние плагины профиля: вкладка «Возможности» показывает их состояние.
+  // Список берётся из загрузчика, а не угадывается по конфигурации.
+  registered.plugins = readProfilePlugins()
 
   // Каждый модуль изолирован: сбой одного не отменяет остальные.
   const mount = (label, run) => {
@@ -232,10 +281,12 @@ export function apply(ctx, config) {
         log.warn('сервис skills недоступен: скиллы не зарегистрированы')
         return
       }
-      const registered = registerSkills(scoped, log, join(ROOT, 'skills'))
-      if (registered.length > 0) log.info(`скиллы зарегистрированы: ${registered.join(', ')}`)
-      skillsList.length = 0
-      skillsList.push(...registered)
+      const names = registerSkills(scoped, log, join(ROOT, 'skills'))
+      if (names.length > 0) log.info(`скиллы зарегистрированы: ${names.join(', ')}`)
+      // Пишем в общий список, который читает страница «Возможности».
+      // Раньше заполнялась отдельная переменная, и вкладка показывала
+      // «скиллов нет» при двух зарегистрированных.
+      registered.skills = names
     })
   })
 
@@ -412,11 +463,14 @@ export function apply(ctx, config) {
     })
   })
 
+  // Маршрут страницы регистрируется ВСЕГДА, даже при `page.enabled: false`.
+  //
+  // Почему не по флагу: клиентская часть грузится вместе с плагином
+  // (`dsh.client.immediately`), раздел «Проект» виден в настройках всегда.
+  // Если маршрут при этом не зарегистрирован, человек видит страницу с
+  // ошибкой «HTTP 404» и кнопкой «Повторить», которая не сработает никогда.
+  // Выключенный флаг должен давать внятный ответ «выключено», а не пустоту.
   mount('page', () => {
-    if (cfg.page.enabled !== true) {
-      log.info('страница настроек выключена конфигурацией')
-      return
-    }
     ctx.inject(['webServer'], (scoped) => {
       const dispose = registerRoute(
         scoped,
@@ -450,10 +504,7 @@ export function apply(ctx, config) {
   })
 
   // Каталог сессии нужен странице настроек: команды берут его из вызова сами.
-  // Подписка включается только вместе со страницей — лишний слушатель на
-  // agent/created никому не нужен, когда страница выключена.
   mount('session', () => {
-    if (cfg.page.enabled !== true) return
     ctx.on(
       'agent/created',
       ({ agent }) => {

@@ -95,13 +95,16 @@ export function overviewTab(ctx) {
     epics: summary.epics,
     stories: summary.stories,
     tasks: summary.tasks,
+    active: summary.active,
     done: summary.counts.done,
     doing: summary.counts.doing,
     todo: summary.counts.todo,
     blocked: summary.counts.blocked,
+    dropped: summary.counts.dropped,
     percent: summary.done,
     next: summary.next === null ? null : { id: summary.next.id, title: summary.next.title },
     ready: ready.slice(0, 5).map((task) => ({ id: task.id, title: task.title })),
+    readyTotal: ready.length,
   }
 
   const pending = readPending(resolve(cwd, cfg.sprint.pendingFile))
@@ -210,6 +213,10 @@ export function capabilitiesTab(ctx, known, live) {
     modules,
     pending: pendingChanges(ctx.cfg, live),
     windowDays: 30,
+    // Учёт частоты — отдельный флаг. Без него все счётчики нулевые, и
+    // «не использовались» было бы утверждением о нужности, основанным на
+    // отсутствии данных. Страница обязана различать «ноль» и «не считали».
+    usageEnabled: ctx.cfg?.tools?.trackUsage === true,
     unused: unused.map((row) => row.name),
     rarely: rarely.map((row) => row.name),
   }
@@ -233,12 +240,20 @@ export function rulesTab(ctx, live, journal, rulesText) {
     enabled: guards[key] === true,
   }))
 
-  const denials = Array.isArray(journal) ? journal.slice(-30).reverse() : []
+  const all = Array.isArray(journal) ? journal : []
+  const denials = all.slice(-30).reverse()
   const text = typeof rulesText === 'string' ? rulesText : ''
 
   return {
     guards: rows,
+    // Включён ли модуль запретов целиком. Если нет, ни один тумблер ничего
+    // не изменит — страница обязана сказать это, а не делать вид, что
+    // переключение сработало.
+    guardsEnabled: ctx.cfg?.guards?.enabled === true,
     denials,
+    // Сколько всего в журнале: иначе «30» читается как «ровно тридцать»,
+    // хотя на диске может быть двести.
+    denialsTotal: all.length,
     rules: {
       chars: text.length,
       // Токены считаем грубо: для русского примерно один токен на два символа.
@@ -271,12 +286,17 @@ export function modelsTab(ctx, live, server) {
     }
   })
 
+  const localBaseUrl = String(ctx.cfg.models.localBaseUrl ?? '')
+  const serverScript = String(ctx.cfg.models.serverScript ?? '')
+
   return {
     roles: rows,
     localFirst: effectiveLocalFirst(ctx.cfg, live),
-    localBaseUrl: String(ctx.cfg.models.localBaseUrl ?? ''),
+    localBaseUrl,
     localContext: Number(ctx.cfg.models.localContext ?? 0),
-    serverScript: String(ctx.cfg.models.serverScript ?? ''),
+    serverScript,
+    // Готовое состояние: адрес, модель, контекст, ошибка. Клиент не должен
+    // показывать сырой текст ошибки Node — он показывает это поле.
     server: server ?? { up: false, model: '', context: 0, error: 'не проверялся' },
     description: describeRoles(ctx.cfg),
   }
@@ -306,6 +326,10 @@ export async function snapshot(ctx, options = {}) {
     rules: rulesTab(ctx, live, journal, options.rulesText ?? ''),
     models: modelsTab(ctx, live, server),
     updated: new Date().toISOString(),
+    // Включена ли страница в конфигурации. Маршрут регистрируется всегда,
+    // поэтому при выключенном флаге страница получает не 404, а честный
+    // ответ «выключено» с указанием, что включить.
+    pageEnabled: ctx.cfg?.page?.enabled === true,
   }
 }
 

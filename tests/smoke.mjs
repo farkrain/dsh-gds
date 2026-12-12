@@ -252,10 +252,15 @@ check('маска: опечатка в имени не отменяет оста
   assert.ok(ctx.lines.some(([level, m]) => level === 'warn' && m.includes('не скрыт')))
 })
 
-check('маска: пустой deny ничего не регистрирует', () => {
+check('маска: пустой deny ничего не скрывает', () => {
+  // Слушатель agent/created регистрируется всегда: на него же подписано
+  // запоминание каталога сессии для страницы настроек. Проверяем не наличие
+  // слушателя, а отсутствие вызовов restrict — прятать нечего.
   const ctx = makeCtx()
+  const { ctx: agentCtx, calls } = makeAgentCtx(['read', 'write', 'workflow'])
   apply(ctx, { tools: { enabled: true, deny: [] } })
-  assert.equal(ctx.has('agent/created'), false)
+  ctx.emit('agent/created', { agent: { ctx: agentCtx } })
+  assert.equal(calls.length, 0, 'при пустом deny restrict вызываться не должен')
 })
 
 check('маска: отсутствие agent.ctx не роняет обработчик', () => {

@@ -9,12 +9,67 @@
  */
 
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+
+/**
+ * Список токенов темы установленного DSH.
+ *
+ * Читается из app.asar: другого способа узнать имена без запущенного
+ * браузера нет. Возвращает пустое множество, если пакет не найден —
+ * тогда проверка честно пропускается, а не притворяется пройденной.
+ */
+function themeTokens() {
+  const tokens = new Set()
+  const candidates = [
+    'C:/Users/fark/AppData/Local/Programs/DeepSeek Harness/resources/app.asar',
+    process.env.DSH_ASAR ?? '',
+  ].filter((path) => path !== '' && existsSync(path))
+
+  for (const asar of candidates) {
+    let fd
+    try {
+      fd = openSync(asar, 'r')
+      const head = Buffer.alloc(16)
+      readSync(fd, head, 0, 16, 0)
+      const headerSize = head.readUInt32LE(4)
+      const jsonSize = head.readUInt32LE(12)
+      const jsonBuf = Buffer.alloc(jsonSize)
+      readSync(fd, jsonBuf, 0, jsonSize, 16)
+      const root = JSON.parse(jsonBuf.toString('utf8'))
+      const base = 8 + headerSize
+
+      const css = []
+      const walk = (node, path) => {
+        if (node.files) {
+          for (const [name, child] of Object.entries(node.files)) walk(child, `${path}/${name}`)
+        } else if (/\.css$/.test(path) && !node.unpacked && node.offset !== undefined) {
+          css.push(node)
+        }
+      }
+      walk(root.files?.dsh ?? { files: {} }, '/dsh')
+
+      for (const node of css) {
+        const offset = Number(node.offset)
+        if (!Number.isFinite(offset)) continue
+        const buf = Buffer.alloc(node.size)
+        readSync(fd, buf, 0, node.size, base + offset)
+        for (const match of buf.toString('utf8').matchAll(/--dsw-[a-z0-9-]+/g)) tokens.add(match[0])
+      }
+      break
+    } catch {
+      /* не прочиталось — попробуем следующий путь */
+    } finally {
+      if (fd !== undefined) closeSync(fd)
+    }
+  }
+
+  return tokens
+}
 
 import { normalizeConfig } from '../plugin/config.mjs'
 import {
@@ -814,6 +869,23 @@ await check('клиент: цвета только из токенов темы'
   assert.ok(text.includes('--dsw-alias-'))
 })
 
+await check('клиент: каждое имя токена существует в установленном DSH', () => {
+  // Предыдущая версия теста проверяла лишь наличие подстроки `--dsw-alias-`,
+  // и шесть выдуманных имён проходили её насквозь. Выдуманное имя молча
+  // уходит в fallback, и оформление разваливается без единой ошибки.
+  const known = themeTokens()
+  if (known.size === 0) {
+    // Пакет не найден (другая установка) — проверять не по чему, но и
+    // делать вид, что проверено, нельзя.
+    console.log('     (список токенов недоступен: проверка пропущена)')
+    return
+  }
+  const text = readFileSync(join(ROOT, 'client.js'), 'utf8')
+  const used = [...new Set([...text.matchAll(/--dsw-[a-z0-9-]+/g)].map((m) => m[0]))]
+  const unknown = used.filter((token) => !known.has(token))
+  assert.deepEqual(unknown, [], `токенов нет в теме DSH: ${unknown.join(', ')}`)
+})
+
 await check('клиент: не пишет в document напрямую', () => {
   const text = readFileSync(join(ROOT, 'client.js'), 'utf8')
   assert.ok(!/document\.(body|createElement|querySelector)/.test(text))
@@ -824,6 +896,61 @@ await check('клиент: подписи есть на двух языках', 
   assert.ok(text.includes('const RU = {'))
   assert.ok(text.includes('const en = {'))
   assert.ok(text.includes('ctx.locale.register'))
+})
+
+await check('клиент: словари ru и en совпадают по ключам', () => {
+  const text = readFileSync(join(ROOT, 'client.js'), 'utf8')
+  const slice = (start) => {
+    const from = text.indexOf(start)
+    return text.slice(from, text.indexOf('\n    }', from))
+  }
+  const keys = (block) => [...block.matchAll(/^\s{6}(\w+):/gm)].map((m) => m[1])
+  const ru = keys(slice('const RU = {'))
+  const en = keys(slice('const en = {'))
+  assert.ok(ru.length > 50, `ключей в RU: ${ru.length}`)
+  assert.deepEqual(en.filter((key) => !ru.includes(key)), [], 'в en есть лишние ключи')
+  assert.deepEqual(ru.filter((key) => !en.includes(key)), [], 'в en не хватает ключей')
+})
+
+await check('клиент: локаль читается через getSnapshot, а не current', () => {
+  // `ctx.locale.current` не существует: у сервиса есть getSnapshot().active.
+  // С несуществующим методом английский словарь был мёртвым кодом.
+  const text = readFileSync(join(ROOT, 'client.js'), 'utf8')
+  // Ищем вызов, а не упоминание в комментарии: в комментарии метод как раз
+  // объясняется как несуществующий.
+  assert.ok(!/ctx\.locale\.current\s*[?(]/.test(text), 'locale.current не существует')
+  assert.ok(text.includes('getSnapshot'))
+})
+
+await check('клиент: страница не показывает «Загрузка…» вместо себя при обновлении', () => {
+  const text = readFileSync(join(ROOT, 'client.js'), 'utf8')
+  // После переключения тумблера нельзя сбрасывать весь экран: снимок
+  // считает расхождения и ждёт /health, мигание длится секундами.
+  assert.ok(text.includes('quiet'), 'нет тихого обновления')
+  assert.ok(text.includes('refreshing'))
+})
+
+await check('клиент: ошибка переключения не проглатывается', () => {
+  const code = readFileSync(join(ROOT, 'client.js'), 'utf8')
+    // Комментарии не считаются: в них объясняется, почему так было нельзя.
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '')
+  assert.ok(!/catch\(\(\) => load\(\)\)/.test(code), 'ошибка должна попадать в уведомление')
+  assert.ok(code.includes('toggleFailed'))
+})
+
+await check('клиент: вкладки доступны с клавиатуры', () => {
+  const text = readFileSync(join(ROOT, 'client.js'), 'utf8')
+  assert.ok(/['"]tabpanel['"]/.test(text), 'нет role=tabpanel')
+  assert.ok(text.includes('aria-controls'))
+  assert.ok(text.includes('ArrowRight'))
+  assert.ok(text.includes('ArrowLeft'))
+  assert.ok(text.includes('tabIndex'))
+})
+
+await check('клиент: у раздела есть иконка', () => {
+  const text = readFileSync(join(ROOT, 'client.js'), 'utf8')
+  assert.ok(text.includes("'settings.section.icon'"), 'без иконки раздел неотличим от служебных')
 })
 
 await check('клиент: склонение по числу, а не «1 ошибок»', () => {
