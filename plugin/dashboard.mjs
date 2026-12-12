@@ -72,6 +72,22 @@ export const MODULE_TITLES = {
  */
 export function overviewTab(ctx) {
   const { cwd, cfg } = ctx
+
+  // Пустой каталог — не «нет плана», а «неизвестно, где искать». Разные вещи
+  // должны звучать по-разному: иначе на живом проекте страница сообщает
+  // «нет файла плана», и это выглядит как поломка проекта.
+  if (typeof cwd !== 'string' || cwd === '') {
+    return {
+      stage: '',
+      sprint: null,
+      pending: [],
+      blockers: [],
+      drift: null,
+      problems: ['каталог сессии не определён: страница не знает, какой проект читать'],
+      cwdKnown: false,
+    }
+  }
+
   const sprintPath = resolve(cwd, cfg.sprint.file)
   const read = readRoadmap(sprintPath)
 
@@ -82,6 +98,7 @@ export function overviewTab(ctx) {
     blockers: [],
     drift: null,
     problems: [],
+    cwdKnown: true,
   }
 
   if (!read.ok) {

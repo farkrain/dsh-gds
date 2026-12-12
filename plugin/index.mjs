@@ -231,6 +231,7 @@ export function apply(ctx, config) {
   // обещание конфигурации.
   const registered = { tools: [], skills: [], plugins: [] }
   const sessionCwd = { value: '' }
+  let resolveSessionCwd = () => sessionCwd.value
 
   // Сторонние плагины профиля: вкладка «Возможности» показывает их состояние.
   // Список берётся из загрузчика, а не угадывается по конфигурации.
@@ -478,8 +479,11 @@ export function apply(ctx, config) {
           // Каталог сессии нужен странице: план, блокеры, расхождения — всё
           // лежит в проекте. Берём из сессии лениво: при активации сессии
           // ещё нет.
-          cwd: () => sessionCwd.value,
-          cfg,
+          cwd: () => resolveSessionCwd(),
+          // Функция, а не объект: страница должна видеть конфигурацию на
+          // момент запроса. Объект здесь уже приводил к «HTTP 400» на
+          // каждом открытии — маршрут вызывал его как функцию.
+          cfg: () => cfg,
           livePath,
           denialPath: stateFile('guard-denials.json'),
           registered: () => ({
@@ -504,6 +508,12 @@ export function apply(ctx, config) {
   })
 
   // Каталог сессии нужен странице настроек: команды берут его из вызова сами.
+  //
+  // Событие `agent/created` — основной путь, но его недостаточно: плагин
+  // активируется позже, чем создаётся уже открытая сессия, и для неё событие
+  // никогда не придёт. Тогда страница читала бы каталог профиля вместо
+  // проекта — и показывала бы «нет файла плана» на живом проекте.
+  // Поэтому при запросе есть запасной путь: взять последнего агента.
   mount('session', () => {
     ctx.on(
       'agent/created',
@@ -512,11 +522,34 @@ export function apply(ctx, config) {
           const cwd = agent?.session?.header?.cwd
           if (typeof cwd === 'string' && cwd !== '') sessionCwd.value = cwd
         } catch {
-          /* каталог не прочитан — страница скажет об этом сама */
+          /* каталог не прочитан — попробуем при запросе */
         }
       },
       { global: true },
     )
+
+    ctx.inject(['agents'], (scoped) => {
+      if (scoped.agents === undefined || typeof scoped.agents.list !== 'function') return
+      resolveSessionCwd = () => {
+        if (sessionCwd.value !== '') return sessionCwd.value
+        try {
+          const agents = scoped.agents.list()
+          // Берём последнего зарегистрированного: в обычной работе он и есть
+          // текущий. При нескольких сессиях страница показывает данные той,
+          // что создана последней, — и говорит об этом в снимке.
+          for (let i = agents.length - 1; i >= 0; i -= 1) {
+            const cwd = agents[i]?.session?.header?.cwd
+            if (typeof cwd === 'string' && cwd !== '') {
+              sessionCwd.value = cwd
+              return cwd
+            }
+          }
+        } catch {
+          /* нет доступа — страница скажет, что каталог неизвестен */
+        }
+        return ''
+      }
+    })
   })
 
   log.info(`активирован v${VERSION}`)

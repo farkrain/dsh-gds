@@ -88,6 +88,16 @@ export function makeHandler(options) {
   const livePath = options.livePath
   const denialPath = options.denialPath
 
+  // Проверяем на месте регистрации, а не на каждом запросе. Если передать
+  // объект вместо функции, ошибка всплывала бы только при открытии страницы
+  // — и выглядела бы как «HTTP 400» без объяснения. Такое уже случилось.
+  if (typeof options.cwd !== 'function') {
+    throw new TypeError('page: options.cwd должен быть функцией (каталог сессии известен только во время работы)')
+  }
+  if (typeof options.cfg !== 'function') {
+    throw new TypeError('page: options.cfg должен быть функцией, возвращающей конфигурацию')
+  }
+
   // `cfg` — функция, а не объект: конфигурацию нельзя зафиксировать при
   // регистрации маршрута, иначе смена настроек профиля не была бы видна.
   const ctxFor = () => ({ cwd: options.cwd(), cfg: options.cfg() })
@@ -160,6 +170,48 @@ export function makeHandler(options) {
   }
 }
 
+/**
+ * Превращает обработчик в узле-обработчик HTTP.
+ *
+ * Почему не `resource`: маршрут-ресурс отвечает только на `GET` и `HEAD`, а
+ * любой другой метод получает 405 ещё до вызова обработчика. Переключение
+ * тумблера — это `POST`, и через `resource` он не дошёл бы никогда.
+ * Обработчик получает все методы и решает сам.
+ */
+export function nodeHandler(handler) {
+  return async (req, res) => {
+    try {
+      const chunks = []
+      for await (const chunk of req) chunks.push(chunk)
+      const body = chunks.length === 0 ? undefined : Buffer.concat(chunks)
+
+      const url = `http://localhost${req.url ?? '/'}`
+      const headers = new Headers()
+      for (const [name, value] of Object.entries(req.headers)) {
+        for (const item of typeof value === 'string' ? [value] : (value ?? [])) headers.append(name, item)
+      }
+
+      const request = new Request(url, {
+        method: req.method ?? 'GET',
+        headers,
+        body: req.method === 'GET' || req.method === 'HEAD' ? undefined : body,
+      })
+
+      const response = await handler(request)
+      const text = await response.text()
+      const out = new Headers()
+      for (const [name, value] of response.headers) out.set(name, value)
+      res.writeHead(response.status, Object.fromEntries(out))
+      res.end(text)
+    } catch (error) {
+      // Ответ 400 без тела выглядел бы как «сломанная страница». Пишем
+      // причину: при отладке это единственный след.
+      res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' })
+      res.end(`ошибка страницы настроек: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+}
+
 /** Регистрирует маршрут через сервис веб-сервера. */
 export function registerRoute(scoped, options, log) {
   const webServer = scoped.webServer
@@ -176,7 +228,7 @@ export function registerRoute(scoped, options, log) {
   const dispose = webServer.register({
     kind: 'prefix',
     path: API_PREFIX,
-    resource: (request) => handler(request),
+    handler: nodeHandler(handler),
   })
   log.info(`страница настроек: маршрут ${API_PREFIX}`)
   return dispose

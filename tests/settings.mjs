@@ -99,7 +99,7 @@ import {
   togglePending,
   writeLive,
 } from '../plugin/live.mjs'
-import { API_PREFIX, describeRegistered, makeHandler, readDenialJournal } from '../plugin/page.mjs'
+import { API_PREFIX, describeRegistered, makeHandler, nodeHandler, readDenialJournal } from '../plugin/page.mjs'
 import { countInWindow, emptyUsage, makeCounter, markUsage, readUsage, usageFile, usageReport } from '../plugin/usage.mjs'
 
 let failures = 0
@@ -449,6 +449,21 @@ await check('overviewTab: считает расхождения', () => {
   assert.ok(data.drift !== null)
   assert.equal(typeof data.drift.errors, 'number')
   assert.ok(Array.isArray(data.drift.findings))
+})
+
+await check('overviewTab: неизвестный каталог — не «нет плана»', () => {
+  // Пустой каталог означает «не знаю, где искать», а не «файла нет».
+  // На живом проекте первое сообщение выглядело бы как поломка проекта.
+  const data = overviewTab({ cwd: '', cfg: cfgFor() })
+  assert.equal(data.cwdKnown, false)
+  assert.ok(data.problems[0].includes('каталог сессии не определён'))
+  assert.equal(data.sprint, null)
+})
+
+await check('overviewTab: известный каталог помечен', () => {
+  const dir = makeProject()
+  const data = overviewTab({ cwd: dir, cfg: cfgFor() })
+  assert.equal(data.cwdKnown, true)
 })
 
 await check('overviewTab: отсутствие плана объясняется', () => {
@@ -804,6 +819,112 @@ await check('readDenialJournal: битый файл — пусто', () => {
   const path = join(tempDir(), 'journal.json')
   writeFileSync(path, 'не json', 'utf8')
   assert.deepEqual(readDenialJournal(path), [])
+})
+
+await check('маршрут: объект вместо функции конфигурации — ошибка при регистрации', () => {
+  // Проверка на месте регистрации, а не на каждом запросе. Иначе ошибка
+  // всплывает при открытии страницы и выглядит как «HTTP 400» без причины —
+  // ровно это и случилось в первой версии.
+  assert.throws(
+    () => makeHandler({
+      cwd: () => tempDir(),
+      cfg: cfgFor(),
+      livePath: liveFile(tempDir()),
+      denialPath: join(tmp, 'нет.json'),
+      registered: () => ({ tools: [], skills: [], plugins: [] }),
+    }),
+    /options\.cfg должен быть функцией/,
+  )
+})
+
+await check('маршрут: объект вместо функции каталога — ошибка при регистрации', () => {
+  assert.throws(
+    () => makeHandler({
+      cwd: tempDir(),
+      cfg: cfgFor,
+      livePath: liveFile(tempDir()),
+      denialPath: join(tmp, 'нет.json'),
+      registered: () => ({ tools: [], skills: [], plugins: [] }),
+    }),
+    /options\.cwd должен быть функцией/,
+  )
+})
+
+await check('index.mjs передаёт конфигурацию функцией', () => {
+  // Ошибка была именно в этом месте: page.mjs вызывал cfg как функцию,
+  // а index.mjs передавал объект.
+  const text = readFileSync(join(ROOT, 'plugin', 'index.mjs'), 'utf8')
+  assert.ok(/cfg:\s*\(\)\s*=>\s*cfg/.test(text), 'нужно cfg: () => cfg')
+  assert.ok(!/^\s*cfg,\s*$/m.test(text), 'объект cfg передавать нельзя')
+})
+
+await check('маршрут: регистрируется как handler, а не resource', () => {
+  // Маршрут-ресурс отвечает только на GET и HEAD: POST на переключение
+  // тумблера получал бы 405 ещё до обработчика.
+  const text = readFileSync(join(ROOT, 'plugin', 'page.mjs'), 'utf8')
+  assert.ok(/handler:\s*nodeHandler\(/.test(text), 'нужен handler')
+  assert.ok(!/resource:\s*\(request\)\s*=>\s*handler\(request\)/.test(text), 'resource не пропускает POST')
+})
+
+await check('nodeHandler: POST доходит до обработчика', async () => {
+  const dir = makeProject()
+  const live = liveFile(tempDir())
+  const handler = makeHandler({
+    cwd: () => dir,
+    cfg: cfgFor,
+    livePath: live,
+    denialPath: join(tmp, 'нет.json'),
+    registered: () => ({ tools: [], skills: [], plugins: [] }),
+  })
+  const node = nodeHandler(handler)
+
+  const chunks = [Buffer.from(JSON.stringify({ key: 'gitPush', value: false }), 'utf8')]
+  const req = {
+    method: 'POST',
+    url: `${API_PREFIX}/toggle`,
+    headers: { 'content-type': 'application/json' },
+    async *[Symbol.asyncIterator]() {
+      for (const chunk of chunks) yield chunk
+    },
+  }
+
+  let status = 0
+  let body = ''
+  const res = {
+    writeHead(code) {
+      status = code
+    },
+    end(text) {
+      body = text ?? ''
+    },
+  }
+
+  await node(req, res)
+  assert.equal(status, 200, `получен статус ${status}: ${body.slice(0, 120)}`)
+  assert.equal(JSON.parse(body).ok, true)
+  assert.equal(readLive(live).guards.gitPush, false)
+})
+
+await check('nodeHandler: сбой обработчика даёт 500 с причиной', async () => {
+  const node = nodeHandler(async () => {
+    throw new Error('нарочно')
+  })
+  let status = 0
+  let body = ''
+  const res = {
+    writeHead(code) {
+      status = code
+    },
+    end(text) {
+      body = text ?? ''
+    },
+  }
+  await node(
+    { method: 'GET', url: API_PREFIX, headers: {}, async *[Symbol.asyncIterator]() {} },
+    res,
+  )
+  assert.equal(status, 500)
+  assert.ok(body.includes('нарочно'))
 })
 
 await check('describeRegistered: превращает списки в строки вкладки', () => {
