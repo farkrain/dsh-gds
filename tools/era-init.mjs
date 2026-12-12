@@ -28,11 +28,12 @@ import {
   importProject,
   planSkeleton,
 } from '../plugin/commands.mjs'
+import { describeScan, proposeDocuments, scanProject } from '../plugin/scan.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 function parseArgs(argv) {
-  const out = { target: '', from: '', check: false, quiet: false }
+  const out = { target: '', from: '', check: false, quiet: false, scan: false }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--target' || arg === '-Target') {
@@ -57,6 +58,10 @@ function parseArgs(argv) {
       out.check = true
       continue
     }
+    if (arg === '--scan' || arg === '-Scan') {
+      out.scan = true
+      continue
+    }
     if (arg === '--quiet' || arg === '-Quiet' || arg === '-q') {
       out.quiet = true
     }
@@ -77,6 +82,29 @@ function main() {
     return 2
   }
 
+  // Ветка сканирования: только отчёт, ничего не пишется. Нужна до импорта,
+  // чтобы человек видел, что копирует (ТЗ §13.2 шаги 2–3).
+  if (args.scan) {
+    const scan = scanProject(args.from !== '' ? resolve(args.from) : target)
+    console.log(`Сканирование: ${scan.root}`)
+    console.log('')
+    console.log(describeScan(scan))
+    const proposal = proposeDocuments(scan)
+    if (proposal.existing.length > 0) {
+      console.log('')
+      console.log('Прочитать перед правками:')
+      for (const file of proposal.existing.slice(0, 10)) console.log(`  ${file}`)
+    }
+    if (proposal.proposals.length > 0) {
+      console.log('')
+      console.log('Чего не хватает (на утверждение, ничего не создано):')
+      for (const item of proposal.proposals) {
+        console.log(`  ${item.file} — ${item.why}`)
+      }
+    }
+    return 0
+  }
+
   // Ветка импорта: копируем чужой проект слиянием, существующее не трогаем.
   if (args.from !== '') {
     const from = resolve(args.from)
@@ -84,13 +112,32 @@ function main() {
       console.error(`Каталог-источник не найден: ${from}`)
       return 2
     }
+
+    // Сначала отчёт о том, что импортируется: после копирования человек
+    // уже не отличит своё от принесённого.
+    const scan = scanProject(from)
+    console.log(`Сканирование источника ${from}:`)
+    console.log(describeScan(scan))
+    console.log('')
+
     const result = importProject(from, target)
     console.log(`Импорт из ${from} в ${target}`)
     console.log(`Скопировано файлов: ${result.copied.length}`)
     console.log(`Оставлено без изменений (уже были): ${result.kept.length}`)
     if (result.truncated) console.log('Внимание: достигнут предел файлов, импорт неполный')
-    for (const file of result.copied.slice(0, 30)) console.log(`  + ${file}`)
-    if (result.copied.length > 30) console.log(`  … и ещё ${result.copied.length - 30}`)
+    if (args.quiet !== true) {
+      for (const file of result.copied.slice(0, 30)) console.log(`  + ${file}`)
+      if (result.copied.length > 30) console.log(`  … и ещё ${result.copied.length - 30}`)
+    }
+
+    const proposal = proposeDocuments(scan)
+    if (proposal.proposals.length > 0) {
+      console.log('')
+      console.log('Чего не хватает (на утверждение, ничего не создано):')
+      for (const item of proposal.proposals) console.log(`  ${item.file} — ${item.why}`)
+      console.log('')
+      console.log('Создать: node tools/era-init.mjs --target <каталог>')
+    }
     return 0
   }
 

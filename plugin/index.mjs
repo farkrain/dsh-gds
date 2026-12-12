@@ -49,6 +49,7 @@
  *  12 — память: журнал, STATE.md, план крупных задач: готово
  *  13 — контроль расхождений: 5 типов: готово
  *  14 — модели: роли, маршрутизация, локальный сервер: готово
+ *  15 — /init: три ветки, сканирование при импорте: готово
  *   остальные — не начаты
  */
 
@@ -67,7 +68,7 @@ import { cleanupGodot, registerGodotTools } from './tools.mjs'
 export const name = 'dsh-era'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.12.0'
+const VERSION = '0.13.0'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 

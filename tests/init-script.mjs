@@ -123,6 +123,47 @@ check('импорт копирует слиянием и не перезапис
   assert.equal(readFileSync(join(target, 'src/main.gd'), 'utf8'), 'extends Node')
 })
 
+check('импорт сначала печатает отчёт об источнике', () => {
+  const source = tempDir('src-scan')
+  const target = tempDir('dst-scan')
+  writeFileSync(join(source, 'project.godot'), 'config_version=5\n')
+  writeFileSync(join(source, 'main.gd'), 'extends Node')
+  const result = runInit(['--target', target, '--from', source])
+  assert.equal(result.code, 0)
+  assert.ok(result.out.includes('Сканирование источника'), result.out)
+  assert.ok(result.out.includes('Godot'), result.out)
+  assert.ok(result.out.includes('GDScript'), result.out)
+})
+
+check('импорт предлагает недостающие документы, но не создаёт их', () => {
+  const source = tempDir('src-propose')
+  const target = tempDir('dst-propose')
+  writeFileSync(join(source, 'main.gd'), 'extends Node')
+  const result = runInit(['--target', target, '--from', source])
+  assert.equal(result.code, 0)
+  assert.ok(result.out.includes('Чего не хватает'), result.out)
+  assert.ok(result.out.includes('docs/SPEC.md'), result.out)
+  assert.equal(existsSync(join(target, 'docs/SPEC.md')), false, 'молча создавать документы нельзя')
+})
+
+check('--scan показывает картину и ничего не пишет', () => {
+  const dir = tempDir('scan-only')
+  writeFileSync(join(dir, 'project.godot'), 'config_version=5\n')
+  writeFileSync(join(dir, 'main.gd'), 'extends Node')
+  const result = runInit(['--target', dir, '--scan'])
+  assert.equal(result.code, 0)
+  assert.ok(result.out.includes('Файлов:'), result.out)
+  assert.ok(result.out.includes('Движок: Godot'), result.out)
+  assert.equal(existsSync(join(dir, 'STATE.md')), false)
+  assert.equal(existsSync(join(dir, 'docs')), false)
+})
+
+check('--scan на пустой папке называет её пустой', () => {
+  const result = runInit(['--target', tempDir('scan-empty'), '--scan'])
+  assert.equal(result.code, 0)
+  assert.ok(result.out.includes('Папка пустая'), result.out)
+})
+
 // ── guard DSGS ───────────────────────────────────────────────────────────────
 
 check('guard ловит реальный запуск скрипта DSGS', () => {
