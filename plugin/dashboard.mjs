@@ -285,12 +285,16 @@ export function rulesTab(ctx, live, journal, rulesText) {
 }
 
 /**
- * Вкладка «Модели»: роли, маршрут, сервер.
+ * Вкладка «Модели»: роли, маршрут, сервер, пресеты.
  *
  * `server` передаётся готовым: проверка сервера — сетевой запрос, и страница
  * не должна ждать его при отрисовке. Вызывающий решает, когда проверить.
+ *
+ * `presets` — состав агента. Пресет задаёт, какие инструменты видит модель,
+ * то есть прямо влияет и на цену запроса, и на то, что агент умеет. Список
+ * берётся у реестра: там же видно, сломан ли пресет при активации.
  */
-export function modelsTab(ctx, live, server) {
+export function modelsTab(ctx, live, server, presets) {
   const roles = resolveRoles(ctx.cfg.models)
   const rows = Object.entries(ROLE_TITLES).map(([role, title]) => {
     const item = roles[role]
@@ -315,6 +319,7 @@ export function modelsTab(ctx, live, server) {
     // Готовое состояние: адрес, модель, контекст, ошибка. Клиент не должен
     // показывать сырой текст ошибки Node — он показывает это поле.
     server: server ?? { up: false, model: '', context: 0, error: 'не проверялся' },
+    presets: Array.isArray(presets) ? presets : [],
     description: describeRoles(ctx.cfg),
   }
 }
@@ -341,7 +346,7 @@ export async function snapshot(ctx, options = {}) {
     overview: overviewTab(ctx),
     capabilities: capabilitiesTab(ctx, known, live),
     rules: rulesTab(ctx, live, journal, options.rulesText ?? ''),
-    models: modelsTab(ctx, live, server),
+    models: modelsTab(ctx, live, server, options.presets),
     updated: new Date().toISOString(),
     // Включена ли страница в конфигурации. Маршрут регистрируется всегда,
     // поэтому при выключенном флаге страница получает не 404, а честный

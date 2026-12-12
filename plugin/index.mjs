@@ -51,6 +51,7 @@
  *  14 — модели: роли, маршрутизация, локальный сервер: готово
  *  15 — /init: три ветки, сканирование при импорте: готово
  *  16 — страница настроек: 4 вкладки, живые флаги: готово
+ *  17 — preset era: состав агента без workflow и plugin_manager: готово
  *   остальные — не начаты
  */
 
@@ -68,11 +69,12 @@ import { registerSkills } from './skills.mjs'
 import { dshHome, stateFile } from './state.mjs'
 import { cleanupGodot, registerGodotTools } from './tools.mjs'
 import { makeCounter } from './usage.mjs'
+import { parseYaml } from './yaml.mjs'
 
 export const name = 'dsh-era'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.14.1'
+const VERSION = '0.15.0'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -174,40 +176,43 @@ function applyRestriction(scoped, deny, log) {
  * состояние. Угадывать по конфигурации нельзя — она может обещать то, что
  * не поднялось. Читаем тот же файл, который применяет загрузчик.
  *
+ * Разбор настоящий, а не регулярками. Первая версия искала строки `id:` и
+ * `enabled:` шаблонами и ошибалась на вложенных строках: `enabled` внутри
+ * `config` другого плагина приписывался предыдущему. Один формат — один
+ * способ читать; второй способ читать тот же файл и есть та самая
+ * переинициализация, от которой избавляемся.
+ *
  * Ошибки глотаются: страница настроек не должна падать из-за того, что
  * файл профиля недоступен.
  */
 function readProfilePlugins() {
   try {
-    const home = dshHome()
-    const profiles = join(home, 'profiles')
+    const profiles = join(dshHome(), 'profiles')
     if (!existsSync(profiles)) return []
-    const rows = []
+
     for (const name of readdirSync(profiles)) {
       const file = join(profiles, name, 'cordis.patch.yml')
       if (!existsSync(file)) continue
-      const text = readFileSync(file, 'utf8')
-      // Строки вида `- id: имя` и `enabled: false` рядом с ними.
-      let current = null
-      for (const line of text.split('\n')) {
-        const idMatch = /^\s*-?\s*id:\s*([^\s#]+)/.exec(line)
-        if (idMatch !== null) {
-          if (current !== null) rows.push(current)
-          current = { name: idMatch[1].replace(/['"]/g, ''), enabled: true, note: name }
-          continue
-        }
-        if (current === null) continue
-        const enabledMatch = /^\s*enabled:\s*(true|false)/.exec(line)
-        if (enabledMatch !== null) current.enabled = enabledMatch[1] === 'true'
-        const nameMatch = /^\s*name:\s*([^\s#]+)/.exec(line)
-        if (nameMatch !== null && nameMatch[1] !== '') {
-          current.note = `${name}: ${nameMatch[1].replace(/['"]/g, '')}`
-        }
+
+      const rows = parseYaml(readFileSync(file, 'utf8'))
+      if (!Array.isArray(rows)) return []
+
+      const plugins = []
+      for (const row of rows) {
+        if (row === null || typeof row !== 'object') continue
+        const id = typeof row.id === 'string' ? row.id : ''
+        if (id === '') continue
+        plugins.push({
+          name: id,
+          // Строка без `disabled: true` включена: так работает загрузчик.
+          enabled: row.disabled !== true,
+          note: typeof row.name === 'string' ? `${name}: ${row.name}` : name,
+        })
       }
-      if (current !== null) rows.push(current)
-      break // одного профиля достаточно: остальные — копии
+      // Одного профиля достаточно: остальные — его копии.
+      return plugins
     }
-    return rows
+    return []
   } catch {
     return []
   }
@@ -245,6 +250,40 @@ export function apply(ctx, config) {
       log.error(`модуль "${label}" не смонтирован: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
+
+  /**
+   * Список пресетов у реестра агентов.
+   *
+   * Нужен странице «Модели»: пресет задаёт состав инструментов, то есть
+   * влияет и на цену запроса, и на возможности агента. Реестр отдаёт
+   * `broken`, когда пресет не смонтировался — сломанный пресет молча даёт
+   * сессию без инструментов, и заметить это иначе негде.
+   */
+  let readPresets = async () => []
+  mount('presets', () => {
+    ctx.inject(['agentPresets'], (scoped) => {
+      if (scoped.agentPresets === undefined || typeof scoped.agentPresets.list !== 'function') {
+        log.info('реестр пресетов недоступен: состав агента не показывается')
+        return
+      }
+      readPresets = async () => {
+        try {
+          const rows = await scoped.agentPresets.list()
+          return rows.map((row) => ({
+            id: row.id,
+            name: row.name ?? row.id,
+            description: row.description ?? '',
+            order: row.order ?? 0,
+            broken: row.broken === undefined ? '' : String(row.broken),
+          }))
+        } catch (error) {
+          log.warn(`список пресетов не прочитан: ${error instanceof Error ? error.message : String(error)}`)
+          return []
+        }
+      }
+      log.info('реестр пресетов подключён')
+    })
+  })
 
   mount('prompt', () => {
     if (!cfg.prompt.enabled) {
@@ -500,6 +539,10 @@ export function apply(ctx, config) {
               return ''
             }
           },
+          // Состав агента: список пресетов у реестра. Он же сообщает, сломан
+          // ли пресет при активации — это важнее самого списка, потому что
+          // сломанный пресет молча даёт сессию без инструментов.
+          presets: () => readPresets(),
         },
         log,
       )

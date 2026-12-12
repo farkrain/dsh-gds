@@ -101,6 +101,9 @@ window.__ModuleLoader__.load({
       context: 'Контекст',
       on: 'вкл',
       off: 'выкл',
+      presets: 'Состав агента',
+      presetOk: 'готов',
+      presetBroken: 'СЛОМАН',
       prompt: 'Правила в промте',
       commands: 'Команды',
       godot: 'Godot-инструменты',
@@ -183,6 +186,9 @@ window.__ModuleLoader__.load({
       context: 'Context',
       on: 'on',
       off: 'off',
+      presets: 'Agent composition',
+      presetOk: 'ready',
+      presetBroken: 'BROKEN',
       prompt: 'Rules in the prompt',
       commands: 'Commands',
       godot: 'Godot tools',
@@ -675,6 +681,35 @@ window.__ModuleLoader__.load({
               ),
             )
           : null,
+        data.presets.length === 0
+          ? null
+          : card(
+              t.presets,
+              h(
+                'div',
+                { style: S.list },
+                data.presets.map((preset) =>
+                  h(
+                    'div',
+                    { key: preset.id, style: S.list },
+                    h(
+                      'div',
+                      { style: S.row },
+                      h('span', null, preset.name),
+                      preset.broken === ''
+                        ? h('span', { style: S.muted }, t.presetOk)
+                        : h('span', { style: S.error }, t.presetBroken),
+                    ),
+                    preset.description === ''
+                      ? null
+                      : h('div', { style: S.faint }, preset.description),
+                    // Сломанный пресет молча даёт сессию без инструментов:
+                    // причина должна быть видна, а не только отметка.
+                    preset.broken === '' ? null : h('div', { style: S.error }, preset.broken),
+                  ),
+                ),
+              ),
+            ),
       )
     }
 

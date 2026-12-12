@@ -24,6 +24,7 @@ const SUITES = [
   'models.mjs',
   'scan.mjs',
   'settings.mjs',
+  'preset.mjs',
   'g1check.mjs',
 ]
 

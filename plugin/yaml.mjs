@@ -82,7 +82,8 @@ function indentOf(line) {
 export function parseYaml(text) {
   const source = String(text).replace(/^\uFEFF/, '')
   const lines = []
-  for (const [index, raw] of source.split(/\r?\n/).entries()) {
+  const rawLines = source.split(/\r?\n/)
+  for (const [index, raw] of rawLines.entries()) {
     const withoutComment = stripComment(raw)
     if (withoutComment.trim() === '') continue
     if (/^\s*\t/.test(withoutComment)) {
@@ -94,6 +95,55 @@ export function parseYaml(text) {
   if (lines.length === 0) return null
 
   let cursor = 0
+
+  /**
+   * Блочный скаляр: `|` (как есть) или `>` (свёрнутый).
+   *
+   * Нужен для патчей Cordis: там длинные тексты секций промта пишутся
+   * именно так. Без него собственный парсер не может прочитать даже
+   * собственный патч плагина — и приходилось разбирать YAML регулярками,
+   * то есть вторым способом читать тот же файл.
+   *
+   * `rawLines` — исходные строки без снятия комментариев: внутри блока `#`
+   * это обычный текст, а не начало комментария.
+   */
+  function readBlockScalar(headerIndent, style, startLine) {
+    const collected = []
+    let blockIndent = -1
+    let lastConsumed = startLine
+    for (let i = startLine; i < rawLines.length; i += 1) {
+      const raw = rawLines[i]
+      if (raw.trim() === '') {
+        collected.push('')
+        continue
+      }
+      const indentation = indentOf(raw)
+      if (indentation <= headerIndent) break
+      if (blockIndent < 0) blockIndent = indentation
+      // Отступ блока задаёт первая непустая строка; более глубокие
+      // отступы сохраняются как часть текста.
+      collected.push(raw.slice(Math.min(blockIndent, indentation)))
+      lastConsumed = i + 1
+    }
+
+    // Хвостовые пустые строки в блок не входят.
+    while (collected.length > 0 && collected[collected.length - 1] === '') collected.pop()
+
+    const value =
+      style === '|'
+        ? collected.join('\n')
+        : // Свёрнутый: одиночные переводы становятся пробелами, пустая
+          // строка — переводом строки. Так же ведёт себя YAML для `>`.
+          collected
+            .reduce((acc, line) => {
+              if (line === '') return `${acc}\n`
+              if (acc === '' || acc.endsWith('\n')) return acc + line
+              return `${acc} ${line}`
+            }, '')
+            .replace(/\n+$/, '')
+
+    return { value, lastConsumed }
+  }
 
   /** Разбирает блок начиная с текущей строки и её отступа. */
   function parseBlock(indent) {
@@ -133,7 +183,16 @@ export function parseYaml(text) {
       const entry = {}
       const key = pair[1].trim()
       const value = pair[2].trim()
-      entry[key] = value === '' ? null : parseScalar(value)
+
+      if (value === '') {
+        // Пустое значение: вложенный блок, если следующий отступ больше.
+        // Без этой ветки патчи Cordis не читаются: их верхний уровень —
+        // `- insert:` со списком на большем отступе.
+        const next = lines[cursor]
+        entry[key] = next !== undefined && next.indent > indent ? parseBlock(next.indent) : null
+      } else {
+        entry[key] = parseScalar(value)
+      }
 
       const nested = parseMapAt(indent + 2, entry)
       items.push(nested)
@@ -157,7 +216,19 @@ export function parseYaml(text) {
       }
       const key = pair[1].trim()
       const rest = pair[2].trim()
+      const lineNumber = line.number
       cursor += 1
+
+      // Блочный скаляр: `|` или `>` (с индикаторами `-`, `+` после).
+      const blockStyle = /^([|>])[-+]?$/.exec(rest)
+      if (blockStyle !== null) {
+        const block = readBlockScalar(indent, blockStyle[1], lineNumber)
+        target[key] = block.value
+        // Пропускаем строки, вошедшие в блок: их номер не больше
+        // последнего занятого.
+        while (cursor < lines.length && lines[cursor].number <= block.lastConsumed) cursor += 1
+        continue
+      }
 
       if (rest !== '') {
         target[key] = parseScalar(rest)

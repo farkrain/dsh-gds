@@ -187,6 +187,68 @@ check('parseYaml: табуляция отклоняется', () => {
   assert.throws(() => parseYaml('a:\n\tb: 1\n'), /табуляц/)
 })
 
+// ── YAML: блочные скаляры ────────────────────────────────────────────────────
+//
+// Нужны для патчей Cordis: длинные тексты секций промта пишутся через `|`
+// и `>`. Без них собственный парсер не читал даже патч своего же плагина,
+// и приходилось разбирать тот же файл регулярками — второй способ читать
+// одно и то же.
+
+check('parseYaml: литерал | сохраняет переводы строк', () => {
+  const text = 'section: |\n  первая\n  вторая\n'
+  assert.deepEqual(parseYaml(text), { section: 'первая\nвторая' })
+})
+
+check('parseYaml: свёрнутый > склеивает строки пробелом', () => {
+  const text = 'section: >\n  первая\n  вторая\n'
+  assert.deepEqual(parseYaml(text), { section: 'первая вторая' })
+})
+
+check('parseYaml: >- без хвостового перевода', () => {
+  const text = 'section: >-\n  первая\n  вторая\nnext: 1\n'
+  assert.deepEqual(parseYaml(text), { section: 'первая вторая', next: 1 })
+})
+
+check('parseYaml: пустая строка в свёрнутом блоке — перевод строки', () => {
+  const text = 'section: >-\n  абзац один\n\n  абзац два\n'
+  assert.deepEqual(parseYaml(text), { section: 'абзац один\nабзац два' })
+})
+
+check('parseYaml: решётка внутри блочного скаляра — текст, а не комментарий', () => {
+  const text = 'section: |\n  заголовок\n  # это часть текста\n'
+  assert.deepEqual(parseYaml(text), { section: 'заголовок\n# это часть текста' })
+})
+
+check('parseYaml: блок заканчивается на меньшем отступе', () => {
+  const text = 'section: |\n  текст\nnext: 2\n'
+  assert.deepEqual(parseYaml(text), { section: 'текст', next: 2 })
+})
+
+check('parseYaml: патч вида «- insert:» со списком внутри', () => {
+  // Форма патча Cordis: верхний уровень — список, у элемента ключ `insert`
+  // с вложенным списком на большем отступе.
+  const text = ['- insert:', '    - id: a', '      name: pkg-a', '- id: b', '  disabled: true', ''].join('\n')
+  assert.deepEqual(parseYaml(text), [
+    { insert: [{ id: 'a', name: 'pkg-a' }] },
+    { id: 'b', disabled: true },
+  ])
+})
+
+check('parseYaml: блочный скаляр внутри вложенного словаря', () => {
+  const text = [
+    '- id: preset',
+    '  config:',
+    '    prefix: >-',
+    '      строка один',
+    '      строка два',
+    '    order: 2',
+    '',
+  ].join('\n')
+  assert.deepEqual(parseYaml(text), [
+    { id: 'preset', config: { prefix: 'строка один строка два', order: 2 } },
+  ])
+})
+
 // ── YAML: запись ─────────────────────────────────────────────────────────────
 
 check('stringifyYaml: простой словарь', () => {

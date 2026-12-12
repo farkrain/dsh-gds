@@ -553,6 +553,56 @@ await check('snapshot: отдаёт все четыре вкладки', async (
   assert.ok(typeof data.updated === 'string')
 })
 
+await check('modelsTab: показывает состав агента', () => {
+  const presets = [
+    { id: 'standard', name: 'Standard', description: '', order: 1, broken: '' },
+    { id: 'era', name: 'Era', description: 'Рабочая среда проекта', order: 5, broken: '' },
+  ]
+  const data = modelsTab({ cwd: tempDir(), cfg: cfgFor() }, emptyLive(), {}, presets)
+  assert.equal(data.presets.length, 2)
+  assert.equal(data.presets[1].id, 'era')
+})
+
+await check('modelsTab: сломанный пресет виден с причиной', () => {
+  // Сломанный пресет молча даёт сессию без инструментов: отметки мало,
+  // нужна причина.
+  const presets = [{ id: 'era', name: 'Era', description: '', order: 5, broken: 'нет пакета tool-pwsh' }]
+  const data = modelsTab({ cwd: tempDir(), cfg: cfgFor() }, emptyLive(), {}, presets)
+  assert.equal(data.presets[0].broken, 'нет пакета tool-pwsh')
+})
+
+await check('modelsTab: без списка пресетов вкладка не падает', () => {
+  const data = modelsTab({ cwd: tempDir(), cfg: cfgFor() }, emptyLive(), {})
+  assert.deepEqual(data.presets, [])
+})
+
+await check('snapshot: пресеты передаются на вкладку «Модели»', async () => {
+  const dir = makeProject()
+  const data = await snapshot(
+    { cwd: dir, cfg: cfgFor() },
+    {
+      live: emptyLive(),
+      known: { tools: {}, skills: {}, plugins: [] },
+      journal: [],
+      server: {},
+      presets: [{ id: 'era', name: 'Era', description: '', order: 5, broken: '' }],
+    },
+  )
+  assert.equal(data.models.presets.length, 1)
+})
+
+await check('snapshot: страница передаёт пресеты с сервера', () => {
+  const text = readFileSync(join(ROOT, 'plugin', 'page.mjs'), 'utf8')
+  assert.ok(text.includes('presets: options.presets'), 'пресеты должны попадать в снимок')
+})
+
+await check('index.mjs подключает реестр пресетов', () => {
+  const text = readFileSync(join(ROOT, 'plugin', 'index.mjs'), 'utf8')
+  assert.ok(text.includes("ctx.inject(['agentPresets']"), 'нужен сервис agentPresets')
+  assert.ok(text.includes('agentPresets.list'), 'список берётся у реестра, а не из конфигурации')
+  assert.ok(text.includes('broken'), 'сломанный пресет должен быть виден')
+})
+
 await check('capabilitiesPolicy: называет живое и требующее перезагрузки', () => {
   const policy = capabilitiesPolicy()
   assert.ok(policy.live.includes('gitPush'))

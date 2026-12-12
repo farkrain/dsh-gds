@@ -121,6 +121,7 @@ export function makeHandler(options) {
         known: describeRegistered(options.registered()),
         journal: readDenialJournal(denialPath),
         rulesText: options.rulesText ? options.rulesText() : '',
+        presets: options.presets ? await options.presets() : [],
       })
       return json({ ok: true, data })
     }
