@@ -314,7 +314,7 @@ check('rollbackProfile: битый профиль не правится всле
   }
 })
 
-check('rollbackProfile: строка preset-era в профиле тоже убирается', () => {
+check('rollbackProfile: строка preset-gds в профиле тоже убирается', () => {
   // Пресет объявлен в патче бандла, но переопределение могло попасть в
   // профиль — тогда это тоже наша строка.
   const home = mkdtempSync(join(tmpdir(), 'era-rb-preset-'))
@@ -324,15 +324,15 @@ check('rollbackProfile: строка preset-era в профиле тоже уб�
     writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ dependencies: { 'dsh-gds': 'link:x' } }, null, 2)}\n`, 'utf8')
     writeFileSync(
       join(dir, 'cordis.patch.yml'),
-      `${PATCH_HEADER}- id: dsh-gds\n  name: dsh-gds\n- id: preset-era\n  config:\n    id: era\n- id: other\n  disabled: true\n`,
+      `${PATCH_HEADER}- id: dsh-gds\n  name: dsh-gds\n- id: preset-gds\n  config:\n    id: gds\n- id: other\n  disabled: true\n`,
       'utf8',
     )
     const plan = planRollback(dir)
-    assert.deepEqual(plan.removePatchIds.sort(), ['dsh-gds', 'preset-era'])
+    assert.deepEqual(plan.removePatchIds.sort(), ['dsh-gds', 'preset-gds'])
 
     rollbackProfile(dir, { backupDir: backupDir(home) })
     const patch = readFileSync(join(dir, 'cordis.patch.yml'), 'utf8')
-    assert.ok(!patch.includes('preset-era'))
+    assert.ok(!patch.includes('preset-gds'))
     assert.ok(patch.includes('- id: other'))
   } finally {
     rmSync(home, { recursive: true, force: true })

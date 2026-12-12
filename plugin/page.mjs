@@ -213,7 +213,47 @@ export function nodeHandler(handler) {
   }
 }
 
-/** Регистрирует маршрут через сервис веб-сервера. */
+/**
+ * Политика доступа к маршруту: чтение открыто, запись требует сессии.
+ *
+ * РАЗБОР ПОСЛЕ ОБНОВЛЕНИЯ DSH. В DSH 0.3 появился слой авторизации
+ * маршрутов: маршрут без поля `auth` требует сессию. Порядок проверки
+ * (`dsh-client-connection`):
+ *
+ *   1. Host и Origin сверяются с доверенными (`isTrustedApiRequest`):
+ *      запрос с чужого сайта получает 403 ещё до всякой сессии — это
+ *      защита от «страница на другом сайте дёргает ваш localhost»;
+ *   2. затем вызывается `connection.authentication.authenticate()`;
+ *   3. `dsh-host-authentication-desktop` ищет cookie `dsh-desktop-session`
+ *      и сравнивает её с ожидаемым значением.
+ *
+ * ПОЧЕМУ ЧТЕНИЕ ОТКРЫТО. Две причины.
+ *
+ *   • Плагин публичный. Проверка сессии есть не в каждом составе DSH: в
+ *     web-профиле и в sdk-пресете плагина авторизации может не быть. Тогда
+ *     `authenticate()` вернёт пусто, и маршрут с политикой `required`
+ *     ответит 503 — страница не откроется вовсе, хотя данные безобидны.
+ *   • Читаются те же сведения, что лежат в файлах проекта: этап, план,
+ *     блокеры, список правил. Локальный процесс и так может их прочитать.
+ *
+ * ПОЧЕМУ ЗАПИСЬ ЗАКРЫТА. Переключение флага меняет поведение агента:
+ * выключить запрет, направить запросы на другую модель. Это действие, а не
+ * просмотр; оно требует подтверждённой сессии.
+ *
+ * ЧТО ЭТО НЕ ОТКРЫВАЕТ. Забор Host/Origin остаётся в силе для обоих
+ * случаев: запрос с чужого Origin получает 403 независимо от политики.
+ * Открытым остаётся локальный доступ — то есть тот, у кого уже есть доступ
+ * к машине.
+ *
+ * @param request входящий запрос
+ * @returns `anonymous` для чтения, `required` для изменения
+ */
+export function routeAuth(request) {
+  const method = typeof request?.method === 'string' ? request.method.toUpperCase() : ''
+  if (method === 'GET' || method === 'HEAD') return 'anonymous'
+  return 'required'
+}
+
 export function registerRoute(scoped, options, log) {
   const webServer = scoped.webServer
   if (webServer === undefined || webServer === null) {
@@ -229,6 +269,8 @@ export function registerRoute(scoped, options, log) {
   const dispose = webServer.register({
     kind: 'prefix',
     path: API_PREFIX,
+    // Чтение открыто, изменение требует сессии — см. `routeAuth`.
+    auth: routeAuth,
     handler: nodeHandler(handler),
   })
   log.info(`страница настроек: маршрут ${API_PREFIX}`)

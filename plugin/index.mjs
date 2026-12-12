@@ -82,7 +82,16 @@ import { parseYaml } from './yaml.mjs'
 export const name = 'dsh-gds'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.22.0'
+const VERSION = '0.23.0'
+
+/**
+ * Идентификатор своего пресета.
+ *
+ * Нужен для проверки при активации: после обновления DSH пресет может
+ * оказаться сломанным (переименовали пакет) и молча исчезнуть из списка.
+ * Проверка называет причину в логе вместо тишины.
+ */
+const PRESET_ID = 'gds'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -291,6 +300,38 @@ export function apply(ctx, config) {
         }
       }
       log.info('реестр пресетов подключён')
+
+      /**
+       * Проверка своего пресета при активации.
+       *
+       * ЗАЧЕМ. Обновление DSH переименовало пакет `dsh-tool-office` в
+       * `dsh-tool-document`. Пресет `era` ссылался на старое имя, DSH молча
+       * пометил его `broken` — и человек увидел, что пресет «пропал». Ни
+       * ошибки в логе, ни предупреждения в интерфейсе: сломано и тихо.
+       *
+       * Теперь при каждом запуске видно в логе: пресет на месте или сломан
+       * и почему. Это единственное место, где проверка имеет смысл: в CI
+       * DSH не установлен, а на машине человека — установлен.
+       */
+      void (async () => {
+        try {
+          const rows = await scoped.agentPresets.list()
+          const mine = rows.find((row) => row.id === PRESET_ID)
+          if (mine === undefined) {
+            log.warn(
+              `пресет «${PRESET_ID}» не найден в реестре: проверьте строку preset-gds в cordis.patch.yml бандла`,
+            )
+            return
+          }
+          if (mine.broken !== undefined && mine.broken !== '') {
+            log.warn(`пресет «${PRESET_ID}» сломан: ${String(mine.broken)}`)
+            return
+          }
+          log.info(`пресет «${PRESET_ID}» готов`)
+        } catch (error) {
+          log.warn(`пресет «${PRESET_ID}» не проверен: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      })()
     })
   })
 

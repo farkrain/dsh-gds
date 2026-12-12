@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Era workspace",
+    "title": "GDS workspace",
     "description": "Project working environment: rules in the system prompt, a tool mask with usage counts, machine guards, a native Godot layer, and documentation built from fragments.",
     "detail": "docs/DETAIL.md"
   }

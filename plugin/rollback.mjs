@@ -133,7 +133,7 @@ export function planRollback(dir) {
     // Пресет объявлен в патче бандла, но строка-переопределение могла быть
     // записана в профиль — тогда она тоже наша.
     for (const row of rows) {
-      if (row.id === PACKAGE_NAME || row.id === 'preset-era') plan.removePatchIds.push(row.id)
+      if (row.id === PACKAGE_NAME || row.id === 'preset-gds') plan.removePatchIds.push(row.id)
     }
   }
 

@@ -569,17 +569,17 @@ await check('snapshot: отдаёт все четыре вкладки', async (
 await check('modelsTab: показывает состав агента', () => {
   const presets = [
     { id: 'standard', name: 'Standard', description: '', order: 1, broken: '' },
-    { id: 'era', name: 'Era', description: 'Рабочая среда проекта', order: 5, broken: '' },
+    { id: 'gds', name: 'GDS', description: 'Рабочая среда проекта', order: 5, broken: '' },
   ]
   const data = modelsTab({ cwd: tempDir(), cfg: cfgFor() }, emptyLive(), {}, presets)
   assert.equal(data.presets.length, 2)
-  assert.equal(data.presets[1].id, 'era')
+  assert.equal(data.presets[1].id, 'gds')
 })
 
 await check('modelsTab: сломанный пресет виден с причиной', () => {
   // Сломанный пресет молча даёт сессию без инструментов: отметки мало,
   // нужна причина.
-  const presets = [{ id: 'era', name: 'Era', description: '', order: 5, broken: 'нет пакета tool-pwsh' }]
+  const presets = [{ id: 'gds', name: 'GDS', description: '', order: 5, broken: 'нет пакета tool-pwsh' }]
   const data = modelsTab({ cwd: tempDir(), cfg: cfgFor() }, emptyLive(), {}, presets)
   assert.equal(data.presets[0].broken, 'нет пакета tool-pwsh')
 })
@@ -598,7 +598,7 @@ await check('snapshot: пресеты передаются на вкладку �
       known: { tools: {}, skills: {}, plugins: [] },
       journal: [],
       server: {},
-      presets: [{ id: 'era', name: 'Era', description: '', order: 5, broken: '' }],
+      presets: [{ id: 'gds', name: 'GDS', description: '', order: 5, broken: '' }],
     },
   )
   assert.equal(data.models.presets.length, 1)

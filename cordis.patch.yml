@@ -5,7 +5,7 @@
 # Две строки:
 #   1. dsh-gds      — Host-плагин: правила в промте, маска, guards, команды,
 #                     Godot-слой, документация, спринт, страница настроек;
-#   2. preset-era   — состав агента для работы над проектом (задача 17 §17 ТЗ).
+#   2. preset-gds   — состав агента для разработки игры (задача 17 §17 ТЗ).
 #
 # Пресет — это декларация, а не код: он перечисляет дочерние плагины агента.
 # Правки из редактора в GUI перекрывают `config.plugins` по id из патча профиля,
@@ -14,7 +14,7 @@
     - id: dsh-gds
       name: dsh-gds
       config: {}
-    # ── preset-era ────────────────────────────────────────────────────────────
+    # ── preset-gds ────────────────────────────────────────────────────────────
     #
     # Чем отличается от `standard`:
     #   • нет workflow (tool-workflow + workflow-ptc): 941 токен схемы на
@@ -24,18 +24,22 @@
     #     через GUI (ответ 35);
     #   • персона названа по роли директора: локальная модель — исполнитель.
     #
+    # Имя пресета — `gds`, а не имя конкретной игры: плагин публичный, и
+    # школьник, скачавший его, не должен видеть в списке агентов чужой
+    # проект. Персона тоже нейтральная — «директор игрового проекта».
+    #
     # Чего сознательно НЕ делаем:
     #   • не повторяем правило про русский язык — оно живёт в rules/core.md
     #     (шире: документы, коммиты) и в dsh-russian-lang (уже включён);
     #   • не дублируем процесс — он тоже в rules/core.md.
     #     Пресет задаёт состав, а не пересказывает правила.
-    - id: preset-era
+    - id: preset-gds
       name: '@deepseek-ai/dsh-agent-preset'
       config:
-        id: era
-        name: Era
+        id: gds
+        name: GDS
         description: >-
-          Рабочая среда проекта Era of the Rift: директор на облачной модели,
+          Рабочая среда разработки игры: директор на облачной модели,
           исполнитель и ревьюер на локальной. Без workflow и plugin_manager.
         order: 5
         plugins:
@@ -43,11 +47,11 @@
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: >-
-                You are the director of the Era of the Rift game project, a
-                coding agent powered by the {{model}} model. You set tasks,
-                verify results, and ask the human the questions only they can
-                answer. The local model is the executor: code, tests, and
-                documents from a finished task card.
+                You are the director of a game project, a coding agent powered
+                by the {{model}} model. You set tasks, verify results, and ask
+                the human the questions only they can answer. The local model
+                is the executor: code, tests, and documents from a finished
+                task card.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -155,5 +159,8 @@
               searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-office
-            name: '@deepseek-ai/dsh-tool-office'
+          # Было `dsh-tool-office` — в DSH 0.3 переименован в `dsh-tool-document`.
+          # Старое имя не существует, и пресет из-за него становился сломанным:
+          # DSH молча помечает такой пресет `broken` и не показывает в списке.
+          - id: tool-document
+            name: '@deepseek-ai/dsh-tool-document'

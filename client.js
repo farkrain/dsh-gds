@@ -1023,7 +1023,7 @@ window.__ModuleLoader__.load({
               ctx.slots.register(
                 {
                   name: 'settings.section',
-                  id: 'era',
+                  id: 'gds',
                   order: 70,
                   label: () => (activeLocale() === 'en' ? en.title : RU.title),
                   locale: NS,
@@ -1044,7 +1044,7 @@ window.__ModuleLoader__.load({
               ctx.slots.register(
                 {
                   name: 'settings.section.icon',
-                  id: 'era',
+                  id: 'gds',
                   order: 70,
                   label: () => RU.title,
                   locale: NS,

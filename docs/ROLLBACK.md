@@ -28,7 +28,7 @@ node tools\gds-rollback.mjs --restore --profile desktop --home "$env:USERPROFILE
 | `profiles/<имя>/package.json` | `dependencies["dsh-gds"]` |
 | `profiles/<имя>/package.json` | `dsh.profile.bundles[]`: строка `dsh-gds` |
 | `profiles/<имя>/cordis.patch.yml` | блок `- id: dsh-gds` (настройки плагина) |
-| `profiles/<имя>/cordis.patch.yml` | блок `- id: preset-era`, если он там есть |
+| `profiles/<имя>/cordis.patch.yml` | блок `- id: preset-gds`, если он там есть |
 
 ## Почему откат точечный, а не «вернуть копию файла»
 

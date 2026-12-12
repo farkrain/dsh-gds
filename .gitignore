@@ -7,3 +7,11 @@ Thumbs.db
 # Нужны при разработке плагина, но в публичном репозитории им не место:
 # путь к установке DSH у каждого свой.
 tools/asar-*.mjs
+
+# Служебные выгрузки из app.asar: читаются при разборе API DSH, в
+# репозитории не нужны — это копии чужих файлов.
+webapp-index.js
+host-webserver.js
+client-connection.js
+standard-preset.yml
+probe-*.mjs

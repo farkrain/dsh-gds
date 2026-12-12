@@ -38,8 +38,8 @@ const patch = parseYaml(patchText)
 /** Декларация пресета из патча бандла. */
 function presetRow() {
   const insert = patch[0]?.insert ?? []
-  const row = insert.find((item) => item?.id === 'preset-era')
-  assert.ok(row !== undefined, 'в патче нет строки preset-era')
+  const row = insert.find((item) => item?.id === 'preset-gds')
+  assert.ok(row !== undefined, 'в патче нет строки preset-gds')
   return row
 }
 
@@ -87,15 +87,15 @@ check('строка плагина dsh-gds на месте', () => {
 
 check('пресет объявлен с id era', () => {
   const config = presetRow().config
-  assert.equal(config.id, 'era')
+  assert.equal(config.id, 'gds')
   assert.equal(presetRow().name, '@deepseek-ai/dsh-agent-preset')
 })
 
 check('пресет назван по-русски и описан', () => {
   const config = presetRow().config
-  assert.equal(config.name, 'Era')
+  assert.equal(config.name, 'GDS')
   assert.ok(typeof config.description === 'string' && config.description.length > 40)
-  assert.ok(config.description.includes('Era of the Rift'))
+  assert.ok(config.description.includes('разработки игры'))
 })
 
 check('пресет стоит после всех штатных, но до empty', () => {
@@ -185,7 +185,9 @@ check('есть протокол вопросов и шаги', () => {
 check('есть главный артефакт и документы', () => {
   const names = childNames(presetRow().config.plugins)
   assert.ok(names.includes('@deepseek-ai/dsh-tool-present'))
-  assert.ok(names.includes('@deepseek-ai/dsh-tool-office'))
+  // В DSH 0.3 пакет `dsh-tool-office` переименован в `dsh-tool-document`.
+  // Старое имя делало пресет сломанным, и он молча исчезал из списка.
+  assert.ok(names.includes('@deepseek-ai/dsh-tool-document'))
 })
 
 check('есть скиллы: файловая система и инструмент', () => {
