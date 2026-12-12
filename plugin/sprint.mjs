@@ -404,10 +404,30 @@ export function dependents(data, taskId) {
   return [...result]
 }
 
+/**
+ * Подпись задачи для человека: `ID (название)`.
+ *
+ * ЗАЧЕМ. Правило проекта требует пояснять каждый номер: `WPN-02 (оружие
+ * ближнего боя)`. Правило было, а инструменты печатали `WPN-02` без
+ * пояснения — и модель копировала этот стиль в ответы. Просьба в правилах
+ * слабее примера в выводе инструмента, поэтому пример исправлен здесь.
+ *
+ * @param id идентификатор задачи
+ * @param title название
+ * @returns `ID (название)`, только название или только ID
+ */
+export function label(id, title) {
+  const code = typeof id === 'string' ? id.trim() : ''
+  const name = typeof title === 'string' ? title.trim() : ''
+  if (code === '') return name
+  if (name === '') return code
+  return `${code} (${name})`
+}
+
 /** Человеческая строка статуса одной задачи. */
 export function describeTask(task) {
   const mark = { todo: '[ ]', doing: '[~]', done: '[x]', blocked: '[!]', dropped: '[-]' }
-  const parts = [`${mark[task.status] ?? '[?]'} ${task.id} ${task.title}`]
+  const parts = [`${mark[task.status] ?? '[?]'} ${label(task.id, task.title)}`]
   if ((task.depends_on ?? []).length > 0) parts.push(`(после: ${task.depends_on.join(', ')})`)
   return parts.join(' ')
 }

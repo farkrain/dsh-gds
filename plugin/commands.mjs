@@ -34,6 +34,7 @@ import {
   allTasks,
   checkGraph,
   describeTask,
+  label,
   readRoadmap,
   readyTasks,
   sprintSummary,
@@ -846,7 +847,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
           lines.push('', `Ждут решения: ${pending.awaiting.length}`)
           for (const item of pending.awaiting.slice(0, 5)) {
             const depends = item.depends === '' ? '' : ` — держит: ${item.depends}`
-            lines.push(`  ${item.id} ${item.question}${depends}`)
+            lines.push(`  ${label(item.id, item.question)}${depends}`)
           }
         }
 
@@ -854,7 +855,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
           lines.push('', `Блокеры: ${summary.blockers.length}`)
           for (const blocker of summary.blockers) {
             const blocks = Array.isArray(blocker.blocks) ? blocker.blocks.join(', ') : ''
-            lines.push(`  ${blocker.id ?? '—'} ${blocker.title ?? ''}${blocks === '' ? '' : ` (держит: ${blocks})`}`)
+            lines.push(`  ${label(blocker.id ?? '—', blocker.title ?? '')}${blocks === '' ? '' : ` (держит: ${blocks})`}`)
           }
         }
 
@@ -884,7 +885,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
           lines.push('', 'Все задачи:')
           for (const epic of data.epics) {
             const planRef = typeof epic.plan === 'string' && epic.plan !== '' ? ` → ${epic.plan}` : ''
-            lines.push(`  ${epic.id} ${epic.title} [${epic.status}]${planRef}`)
+            lines.push(`  ${label(epic.id, epic.title)} [${epic.status}]${planRef}`)
             for (const story of epic.stories) {
               lines.push(`    ${story.id} ${story.title} [${story.status}]`)
               for (const task of story.tasks) lines.push(`      ${describeTask(task)}`)
@@ -980,7 +981,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
             return result(`Крупных задач нет. Заполните ${cfg.memory.plan}.`)
           }
           const lines = [`Крупных задач: ${plan.items.length}`]
-          for (const item of plan.items) lines.push(`  [${item.status}] ${item.id} ${item.title}`)
+          for (const item of plan.items) lines.push(`  [${item.status}] ${label(item.id, item.title)}`)
           return result(lines.join('\n'))
         }
 
@@ -1291,11 +1292,11 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
           }
           if (data.pending.length > 0) {
             lines.push('', `Ждут решения: ${data.pending.length}`)
-            for (const item of data.pending) lines.push(`  ${item.id} ${item.question}`)
+            for (const item of data.pending) lines.push(`  ${label(item.id, item.question)}`)
           }
           if (data.blockers.length > 0) {
             lines.push('', `Блокеры: ${data.blockers.length}`)
-            for (const item of data.blockers) lines.push(`  ${item.id} ${item.title}`)
+            for (const item of data.blockers) lines.push(`  ${label(item.id, item.title)}`)
           }
           if (data.drift !== null) {
             lines.push(
@@ -1541,7 +1542,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
             if (ready.length > 0) {
               lines.push('', '## Готово к работе', '')
               for (const item of ready.slice(0, 8)) {
-                lines.push(`- ${typeof item.id === 'string' ? item.id : ''} ${item.title ?? ''}`.trim())
+                lines.push(`- ${label(typeof item.id === 'string' ? item.id : '', item.title ?? '')}`)
               }
             }
           } else {

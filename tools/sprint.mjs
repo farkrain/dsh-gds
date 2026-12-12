@@ -22,6 +22,7 @@ import {
   allTasks,
   checkGraph,
   describeTask,
+  label,
   readRoadmap,
   readyTasks,
   setTaskStatus,
@@ -103,7 +104,7 @@ function main() {
       if (summary.blockers.length > 0) {
         console.log(`\nБлокеры: ${summary.blockers.length}`)
         for (const blocker of summary.blockers) {
-          console.log(`  ${blocker.id ?? '—'} ${blocker.title ?? ''}`)
+          console.log(`  ${label(blocker.id ?? '—', blocker.title ?? '')}`)
         }
       }
       printPending(root)

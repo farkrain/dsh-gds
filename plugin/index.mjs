@@ -82,7 +82,7 @@ import { parseYaml } from './yaml.mjs'
 export const name = 'dsh-gds'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.23.1'
+const VERSION = '0.23.2'
 
 /**
  * Идентификатор своего пресета.

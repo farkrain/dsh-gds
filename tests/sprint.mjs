@@ -24,6 +24,7 @@ import {
   describeTask,
   detectForeignFormat,
   isReady,
+  label,
   normalizeRoadmap,
   readRoadmap,
   readyTasks,
@@ -554,6 +555,39 @@ check('describeTask: статусы читаются по меткам', () => {
 check('describeTask: зависимости показываются', () => {
   const text = describeTask({ id: 'T-2', title: 'Б', status: 'todo', depends_on: ['T-1'] })
   assert.ok(text.includes('после: T-1'), text)
+})
+
+// ── ID с пояснением ──────────────────────────────────────────────────────────
+//
+// Правило проекта: каждый номер для человека — с названием в скобках. Правило
+// было, а инструменты печатали голый ID, и модель копировала этот стиль в
+// ответы. Здесь закреплено, что инструмент сам показывает пример правильно.
+
+check('label: ID с названием в скобках', () => {
+  assert.equal(label('WPN-02', 'оружие ближнего боя'), 'WPN-02 (оружие ближнего боя)')
+})
+
+check('label: пустое название даёт только ID', () => {
+  assert.equal(label('WPN-02', ''), 'WPN-02')
+  assert.equal(label('WPN-02', undefined), 'WPN-02')
+})
+
+check('label: пустой ID даёт только название', () => {
+  assert.equal(label('', 'оружие ближнего боя'), 'оружие ближнего боя')
+  assert.equal(label(undefined, 'оружие ближнего боя'), 'оружие ближнего боя')
+})
+
+check('label: пусто и там и там — пустая строка', () => {
+  assert.equal(label('', ''), '')
+})
+
+check('label: пробелы по краям не удваиваются', () => {
+  assert.equal(label('  WPN-02  ', '  оружие  '), 'WPN-02 (оружие)')
+})
+
+check('describeTask: ID идёт с пояснением', () => {
+  const text = describeTask({ id: 'WPN-02', title: 'оружие ближнего боя', status: 'todo' })
+  assert.equal(text, '[ ] WPN-02 (оружие ближнего боя)')
 })
 
 // ── шаблон ───────────────────────────────────────────────────────────────────
