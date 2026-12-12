@@ -440,6 +440,45 @@ await check('overviewTab: известный каталог помечен', () 
   assert.equal(data.cwdKnown, true)
 })
 
+await check('overviewTab: несколько открытых проектов названы', () => {
+  // Найдено на живой машине: две сессии с разными каталогами, страница
+  // показывала чужой проект и писала «нет файла плана» — на проекте, где
+  // план есть. Человек решил бы, что сломан плагин.
+  const dir = makeProject()
+  const other = tempDir()
+  const data = overviewTab({
+    cwd: dir,
+    cfg: cfgFor(),
+    sessionCwds: () => [dir, other],
+  })
+  assert.ok(
+    data.problems.some((line) => line.includes('открыто несколько проектов')),
+    data.problems.join(' | '),
+  )
+  assert.ok(
+    data.problems.some((line) => line.includes(other)),
+    'другой каталог должен быть назван',
+  )
+})
+
+await check('overviewTab: один проект — без лишнего предупреждения', () => {
+  const dir = makeProject()
+  const data = overviewTab({
+    cwd: dir,
+    cfg: cfgFor(),
+    sessionCwds: () => [dir],
+  })
+  assert.ok(!data.problems.some((line) => line.includes('несколько проектов')))
+})
+
+await check('overviewTab: без sessionCwds не падает', () => {
+  // Поле необязательное: страница может быть вызвана без списка сессий.
+  const dir = makeProject()
+  const data = overviewTab({ cwd: dir, cfg: cfgFor() })
+  assert.equal(data.cwdKnown, true)
+  assert.ok(!data.problems.some((line) => line.includes('несколько проектов')))
+})
+
 await check('overviewTab: отсутствие плана объясняется', () => {
   const data = overviewTab({ cwd: tempDir(), cfg: cfgFor() })
   assert.equal(data.sprint, null)

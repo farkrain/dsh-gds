@@ -74,6 +74,25 @@ export const MODULE_TITLES = {
 export function overviewTab(ctx) {
   const { cwd, cfg } = ctx
 
+  // Несколько открытых проектов — страница показывает один. Молчать об этом
+  // нельзя: человек увидит «нет файла плана» на проекте, где план есть, и
+  // решит, что сломан плагин. Найдено на живой машине: две сессии с разными
+  // каталогами, страница показывала чужую.
+  const otherCwds = (() => {
+    if (typeof ctx.sessionCwds !== 'function') return []
+    try {
+      return ctx.sessionCwds().filter((path) => path !== cwd)
+    } catch {
+      return []
+    }
+  })()
+  const multiNote =
+    otherCwds.length === 0
+      ? []
+      : [
+          `открыто несколько проектов: страница показывает ${cwd}; ещё ${otherCwds.join(', ')}`,
+        ]
+
   // Пустой каталог — не «нет плана», а «неизвестно, где искать». Разные вещи
   // должны звучать по-разному: иначе на живом проекте страница сообщает
   // «нет файла плана», и это выглядит как поломка проекта.
@@ -100,7 +119,7 @@ export function overviewTab(ctx) {
     blockers: [],
     drift: null,
     gaps: [],
-    problems: [],
+    problems: [...multiNote],
     cwdKnown: true,
   }
 

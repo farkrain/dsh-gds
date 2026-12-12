@@ -82,7 +82,7 @@ import { parseYaml } from './yaml.mjs'
 export const name = 'dsh-gds'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.21.1'
+const VERSION = '0.21.2'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -245,6 +245,7 @@ export function apply(ctx, config) {
   const registered = { tools: [], skills: [], plugins: [] }
   const sessionCwd = { value: '' }
   let resolveSessionCwd = () => sessionCwd.value
+  let listSessionCwds = () => (sessionCwd.value === '' ? [] : [sessionCwd.value])
 
   // Сторонние плагины профиля: вкладка «Возможности» показывает их состояние.
   // Список берётся из загрузчика, а не угадывается по конфигурации.
@@ -527,6 +528,9 @@ export function apply(ctx, config) {
           // лежит в проекте. Берём из сессии лениво: при активации сессии
           // ещё нет.
           cwd: () => resolveSessionCwd(),
+          // Каталоги всех открытых сессий. Если их больше одного, страница
+          // говорит, что показывает один проект, а не все.
+          sessionCwds: () => listSessionCwds(),
           // Функция, а не объект: страница должна видеть конфигурацию на
           // момент запроса. Объект здесь уже приводил к «HTTP 400» на
           // каждом открытии — маршрут вызывал его как функцию.
@@ -581,23 +585,45 @@ export function apply(ctx, config) {
     ctx.inject(['agents'], (scoped) => {
       if (scoped.agents === undefined || typeof scoped.agents.list !== 'function') return
       resolveSessionCwd = () => {
+        // Каталог, пришедший событием `agent/created`, точнее любого
+        // угадывания: это ровно та сессия, которую открыл человек.
         if (sessionCwd.value !== '') return sessionCwd.value
         try {
           const agents = scoped.agents.list()
-          // Берём последнего зарегистрированного: в обычной работе он и есть
-          // текущий. При нескольких сессиях страница показывает данные той,
-          // что создана последней, — и говорит об этом в снимке.
+          // Запасной путь: последний зарегистрированный агент.
+          //
+          // Раньше здесь результат записывался в `sessionCwd.value` — то есть
+          // кешировался навсегда. На живой машине это дало неверный ответ:
+          // плагин активировался при открытой сессии с одним каталогом,
+          // кеш закрепил его, и страница показывала состояние чужого
+          // проекта как текущего. Теперь кеша нет: при следующем запросе
+          // ответ уточняется, а событие `agent/created` его перекрывает.
           for (let i = agents.length - 1; i >= 0; i -= 1) {
             const cwd = agents[i]?.session?.header?.cwd
-            if (typeof cwd === 'string' && cwd !== '') {
-              sessionCwd.value = cwd
-              return cwd
-            }
+            if (typeof cwd === 'string' && cwd !== '') return cwd
           }
         } catch {
           /* нет доступа — страница скажет, что каталог неизвестен */
         }
         return ''
+      }
+    })
+
+    // Сколько разных каталогов открыто. Если больше одного, страница обязана
+    // сказать: она показывает состояние одного проекта, а не всех.
+    ctx.inject(['agents'], (scoped) => {
+      if (scoped.agents === undefined || typeof scoped.agents.list !== 'function') return
+      listSessionCwds = () => {
+        const seen = new Set()
+        try {
+          for (const agent of scoped.agents.list()) {
+            const cwd = agent?.session?.header?.cwd
+            if (typeof cwd === 'string' && cwd !== '') seen.add(cwd)
+          }
+        } catch {
+          /* нет доступа — считаем, что один */
+        }
+        return [...seen]
       }
     })
   })
