@@ -21,21 +21,31 @@ user-invocable: true
 Порядок именно такой: состояние раньше замысла, иначе план расходится с
 реальностью.
 
+## Где скрипт
+
+Путь к каталогу плагина записан при его активации. Один раз за сессию:
+
+```pwsh
+$gds = (Get-Content "$env:DSH_HOME\state\dsh-gds\home.txt" -Raw).Trim()
+```
+
+Если файла нет — плагин не активирован; сказать это прямо.
+
 ## Порядок работы
 
 ### 1. Сводка
 
 ```
-node tools/sprint.mjs summary
+node "$gds\tools\sprint.mjs" summary
 ```
 
 Показывает числа и следующую задачу. Если плана нет — разверни структуру:
-`node tools/gds-init.mjs --target <каталог>`.
+`node "$gds\tools\gds-init.mjs" --target <каталог>`.
 
 ### 2. Проверка графа
 
 ```
-node tools/sprint.mjs check
+node "$gds\tools\sprint.mjs" check
 ```
 
 Ошибка в графе означает, что планировать рано: неизвестная зависимость или
@@ -44,7 +54,7 @@ node tools/sprint.mjs check
 ### 3. Что готово
 
 ```
-node tools/sprint.mjs ready
+node "$gds\tools\sprint.mjs" ready
 ```
 
 Готовые задачи — те, у которых закрыты все зависимости и нет открытого
@@ -82,9 +92,9 @@ T-05: <что сделать>
 Правь через скрипт, не руками:
 
 ```
-node tools/sprint.mjs status T-05 doing
-node tools/sprint.mjs block --id B-02 --title "нет решения по урону" --blocks T-07,T-08
-node tools/sprint.mjs unblock B-02
+node "$gds\tools\sprint.mjs" status T-05 doing
+node "$gds\tools\sprint.mjs" block --id B-02 --title "нет решения по урону" --blocks T-07,T-08
+node "$gds\tools\sprint.mjs" unblock B-02
 ```
 
 Ручная правка YAML ломает файл одной кавычкой, и восстанавливать приходится

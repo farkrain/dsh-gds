@@ -26,6 +26,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 let failures = 0
 let passed = 0
+let skipped = 0
 async function check(label, run) {
   try {
     await run()
@@ -35,6 +36,22 @@ async function check(label, run) {
     failures += 1
     console.log(`FAIL ${label}: ${error instanceof Error ? error.message : String(error)}`)
   }
+}
+
+/**
+ * Проверка, которая имеет смысл только на Windows.
+ *
+ * `/deploy` запускает `.ps1` через `powershell.exe` — на Linux и macOS его
+ * нет. Пропуск печатается явно: молчаливое «тестов стало меньше» выглядит
+ * как зелёный прогон, хотя часть работы не проверена.
+ */
+async function checkWindows(label, run) {
+  if (process.platform !== 'win32') {
+    skipped += 1
+    console.log(`skip ${label} (только Windows: нужен powershell.exe)`)
+    return
+  }
+  await check(label, run)
 }
 
 const dirs = []
@@ -318,7 +335,7 @@ await check('/deploy: называет выключенную остановку
   assert.ok(result.text.includes('остановка перед сборкой выключена'), result.text)
 })
 
-await check('/deploy: находит скрипт сборки проекта', async () => {
+await checkWindows('/deploy: находит скрипт сборки проекта', async () => {
   const dir = makeProject('deploy-build')
   mkdirSync(join(dir, 'tools'), { recursive: true })
   // Скрипт печатает строку и выходит: проверяем факт вызова, а не сборку.
@@ -339,7 +356,7 @@ await check('/deploy: находит скрипт сборки проекта', 
   assert.ok(result.text.includes('Сборка: готово'), result.text)
 })
 
-await check('/deploy: русский вывод скрипта читается, а не превращается в мусор', async () => {
+await checkWindows('/deploy: русский вывод скрипта читается, а не превращается в мусор', async () => {
   // Найдено на живом прогоне: PowerShell 5.1 пишет в cp866, Node читает как
   // UTF-8 — и в отчёте вместо «сборка прошла» появлялись вопросительные знаки.
   const dir = makeProject('deploy-encoding')
@@ -454,8 +471,10 @@ await check('/session-close и /deploy объявляют свои флаги в
 cleanup()
 
 if (failures > 0) {
-  console.log(`\n${failures} проверок провалено, ${passed} прошло`)
+  console.log(`\n${failures} проверок провалено, ${passed} прошло, ${skipped} пропущено`)
   process.exitCode = 1
+} else if (skipped > 0) {
+  console.log(`\nвсе проверки прошли: ${passed} (пропущено ${skipped} — платформа)`)
 } else {
   console.log(`\nвсе проверки прошли: ${passed}`)
 }

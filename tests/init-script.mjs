@@ -179,7 +179,7 @@ check('guard ловит реальный запуск скрипта DSGS', () =
 })
 
 check('guard не срабатывает на упоминание пути (чтение файла)', () => {
-  assert.equal(invokesDsgsInit('Get-ChildItem "C:\\Users\\fark\\.dsh\\skills\\dsgs-init" -Recurse'), false)
+  assert.equal(invokesDsgsInit('Get-ChildItem "C:\\Users\\user\\.dsh\\skills\\dsgs-init" -Recurse'), false)
   assert.equal(invokesDsgsInit('Select-String -Path "C:\\x\\dsgs-init.ps1" -Pattern foo'), false)
   assert.equal(invokesDsgsInit('node tools/check.mjs --name dsgs-init'), false)
 })
@@ -197,7 +197,7 @@ check('через сервис guard: чтение пути разрешено, 
     }
     return undefined
   }
-  assert.equal(find('Get-ChildItem "C:\\Users\\fark\\.dsh\\skills\\dsgs-init"'), undefined)
+  assert.equal(find('Get-ChildItem "C:\\Users\\user\\.dsh\\skills\\dsgs-init"'), undefined)
   assert.ok(find('pwsh -NoProfile -File "C:\\x\\dsgs-init.ps1" -Target .'))
 })
 

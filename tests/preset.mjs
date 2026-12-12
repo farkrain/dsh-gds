@@ -10,11 +10,12 @@
  */
 
 import assert from 'node:assert/strict'
-import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { parseYaml } from '../plugin/yaml.mjs'
+import { openAsar } from './_asar.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -256,52 +257,31 @@ check('ни одна строка не дублируется по id', () => {
 // пресете будет без инструмента — и это выяснится в работе, а не здесь.
 // Поэтому сверяем имена с установленными пакетами.
 
-/** Пакеты, установленные в приложении (app.asar). */
-function installedPackages() {
-  const names = new Set()
-  const candidates = [
-    'C:/Users/fark/AppData/Local/Programs/DeepSeek Harness/resources/app.asar',
-    process.env.DSH_ASAR ?? '',
-  ].filter((path) => path !== '' && existsSync(path))
-
-  for (const asar of candidates) {
-    let fd
-    try {
-      fd = openSync(asar, 'r')
-      const head = Buffer.alloc(16)
-      readSync(fd, head, 0, 16, 0)
-      const headerSize = head.readUInt32LE(4)
-      const jsonSize = head.readUInt32LE(12)
-      const jsonBuf = Buffer.alloc(jsonSize)
-      readSync(fd, jsonBuf, 0, jsonSize, 16)
-      const root = JSON.parse(jsonBuf.toString('utf8'))
-
-      const nodeModules = root.files?.dsh?.files?.node_modules
-      if (nodeModules === undefined) continue
-      for (const [name, child] of Object.entries(nodeModules.files ?? {})) {
-        if (name.startsWith('@')) {
-          for (const sub of Object.keys(child.files ?? {})) names.add(`${name}/${sub}`)
-        } else if (child.files !== undefined) {
-          names.add(name)
-        }
-      }
-      break
-    } catch {
-      /* не прочиталось — проверим следующий путь */
-    } finally {
-      if (fd !== undefined) closeSync(fd)
-    }
-  }
-
-  return names
-}
-
 check('все пакеты пресета установлены', () => {
-  const installed = installedPackages()
-  if (installed.size === 0) {
+  // Список берётся из установленного приложения; если его нет — проверка
+  // пропускается с явной пометкой, а не притворяется пройденной.
+  const asar = openAsar()
+  if (asar === null) {
     console.log('     (список пакетов недоступен: проверка пропущена)')
     return
   }
+
+  const installed = new Set()
+  try {
+    asar.walk((node, path) => {
+      const match = /^dsh\/node_modules\/(.+)$/.exec(path)
+      if (match === null || node.files === undefined) return
+      const parts = match[1].split('/')
+      if (parts[0].startsWith('@')) {
+        if (parts.length === 2) installed.add(`${parts[0]}/${parts[1]}`)
+      } else if (parts.length === 1) {
+        installed.add(parts[0])
+      }
+    }, 'dsh/node_modules')
+  } finally {
+    asar.close()
+  }
+
   const names = childNames(presetRow().config.plugins).filter((name) => name.startsWith('@'))
   const missing = names.filter((name) => !installed.has(name))
   assert.deepEqual(missing, [], `пакетов нет в установке: ${missing.join(', ')}`)

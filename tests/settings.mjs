@@ -9,63 +9,37 @@
  */
 
 import assert from 'node:assert/strict'
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+import { openAsar } from './_asar.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 /**
  * Список токенов темы установленного DSH.
  *
- * Читается из app.asar: другого способа узнать имена без запущенного
- * браузера нет. Возвращает пустое множество, если пакет не найден —
- * тогда проверка честно пропускается, а не притворяется пройденной.
+ * Читается из `app.asar`: другого способа узнать имена без запущенного
+ * браузера нет. Пустое множество означает «установка не найдена» — тогда
+ * проверка честно пропускается, а не притворяется пройденной.
  */
 function themeTokens() {
   const tokens = new Set()
-  const candidates = [
-    'C:/Users/fark/AppData/Local/Programs/DeepSeek Harness/resources/app.asar',
-    process.env.DSH_ASAR ?? '',
-  ].filter((path) => path !== '' && existsSync(path))
+  const asar = openAsar()
+  if (asar === null) return tokens
 
-  for (const asar of candidates) {
-    let fd
-    try {
-      fd = openSync(asar, 'r')
-      const head = Buffer.alloc(16)
-      readSync(fd, head, 0, 16, 0)
-      const headerSize = head.readUInt32LE(4)
-      const jsonSize = head.readUInt32LE(12)
-      const jsonBuf = Buffer.alloc(jsonSize)
-      readSync(fd, jsonBuf, 0, jsonSize, 16)
-      const root = JSON.parse(jsonBuf.toString('utf8'))
-      const base = 8 + headerSize
-
-      const css = []
-      const walk = (node, path) => {
-        if (node.files) {
-          for (const [name, child] of Object.entries(node.files)) walk(child, `${path}/${name}`)
-        } else if (/\.css$/.test(path) && !node.unpacked && node.offset !== undefined) {
-          css.push(node)
-        }
-      }
-      walk(root.files?.dsh ?? { files: {} }, '/dsh')
-
-      for (const node of css) {
-        const offset = Number(node.offset)
-        if (!Number.isFinite(offset)) continue
-        const buf = Buffer.alloc(node.size)
-        readSync(fd, buf, 0, node.size, base + offset)
-        for (const match of buf.toString('utf8').matchAll(/--dsw-[a-z0-9-]+/g)) tokens.add(match[0])
-      }
-      break
-    } catch {
-      /* не прочиталось — попробуем следующий путь */
-    } finally {
-      if (fd !== undefined) closeSync(fd)
-    }
+  try {
+    asar.walk((node, path) => {
+      if (!/\.css$/.test(path)) return
+      if (node.unpacked || node.offset === undefined) return
+      const text = asar.read(path)
+      if (text === null) return
+      for (const match of text.matchAll(/--dsw-[a-z0-9-]+/g)) tokens.add(match[0])
+    }, 'dsh')
+  } finally {
+    asar.close()
   }
 
   return tokens

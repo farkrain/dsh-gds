@@ -18,7 +18,7 @@ node "E:\dsh-gds\tools\gds-rollback.mjs" --restore
 Другой профиль или другая установка:
 
 ```pwsh
-node "E:\dsh-gds\tools\gds-rollback.mjs" --restore --profile desktop --home C:\Users\fark\.dsh
+node tools\gds-rollback.mjs --restore --profile desktop --home "$env:USERPROFILE\.dsh"
 ```
 
 ## Что именно убирается

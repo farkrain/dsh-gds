@@ -82,7 +82,7 @@ import { parseYaml } from './yaml.mjs'
 export const name = 'dsh-gds'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.20.0'
+const VERSION = '0.21.0'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -721,6 +721,29 @@ export function apply(ctx, config) {
       },
       { global: true },
     )
+  })
+
+  /**
+   * Записывает свой путь — чтобы скиллы находили скрипты при любой установке.
+   *
+   * ПОЧЕМУ НЕ АБСОЛЮТНЫЙ ПУТЬ В СКИЛЛЕ. Скиллы — markdown с готовыми
+   * командами. Зашитый `E:\dsh-gds\tools\gds-init.mjs` работает только у того,
+   * кто поставил плагин именно туда: клонировал в другое место — скилл зовёт
+   * несуществующий файл, и это выясняется в момент, когда человек уже
+   * рассчитывает на результат.
+   *
+   * Плагин знает свой каталог из `import.meta.url`. Он записывает его один раз
+   * при активации, а скилл читает строку. Одна точка правды вместо одиннадцати
+   * копий пути.
+   */
+  mount('home', () => {
+    try {
+      writeFileSync(stateFile('home.txt'), `${ROOT}\n`, 'utf8')
+      log.info(`путь к скриптам записан: ${ROOT}`)
+    } catch (error) {
+      // Без этого файла скиллы не найдут скрипты, но сама работа продолжится.
+      log.warn(`путь к скриптам не записан: ${error instanceof Error ? error.message : String(error)}`)
+    }
   })
 
   log.info(`активирован v${VERSION}`)

@@ -31,6 +31,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 let failures = 0
 let passed = 0
+let skipped = 0
 async function check(label, run) {
   try {
     await run()
@@ -357,11 +358,19 @@ await check('renderDocument: готовая страница с кодировк
 
 // ── PDF ──────────────────────────────────────────────────────────────────────
 
-await check('findBrowser: браузер для PDF найден', () => {
-  const browser = findBrowser()
-  assert.ok(browser !== null, 'ни Edge, ни Chrome не найдены')
-  assert.ok(/msedge\.exe|chrome\.exe$/i.test(browser), browser)
-})
+// Браузер для PDF ищется по путям установки Edge и Chrome: на чистом Linux
+// и macOS в CI их нет. Пропуск печатается явно — молчаливое уменьшение
+// числа проверок выглядит как зелёный прогон.
+if (process.platform === 'win32' || findBrowser() !== null) {
+  await check('findBrowser: браузер для PDF найден', () => {
+    const browser = findBrowser()
+    assert.ok(browser !== null, 'ни Edge, ни Chrome не найдены')
+    assert.ok(/msedge\.exe|chrome\.exe$/i.test(browser), browser)
+  })
+} else {
+  skipped += 1
+  console.log('skip findBrowser: браузер для PDF найден (нет Edge или Chrome)')
+}
 
 await check('printArguments: печать в файл без колонтитулов', () => {
   const args = printArguments('C:\\tmp\\doc.html', 'C:\\tmp\\doc.pdf')
@@ -408,8 +417,10 @@ await check('шаблон INDEX.md разбирается без находок'
 cleanup()
 
 if (failures > 0) {
-  console.log(`\n${failures} проверок провалено, ${passed} прошло`)
+  console.log(`\n${failures} проверок провалено, ${passed} прошло, ${skipped} пропущено`)
   process.exitCode = 1
+} else if (skipped > 0) {
+  console.log(`\nвсе проверки прошли: ${passed} (пропущено ${skipped} — платформа)`)
 } else {
   console.log(`\nвсе проверки прошли: ${passed}`)
 }

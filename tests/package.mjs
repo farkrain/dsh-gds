@@ -82,9 +82,24 @@ check('package.json читается и содержит нужные поля',
 
 check('скилл init ссылается на существующий скрипт', () => {
   const skill = readFileSync(join(ROOT, 'skills/init/SKILL.md'), 'utf8')
-  const match = skill.match(/(E:\\dsh-gds\\tools\\[\w.-]+\.mjs)/)
+  // Путь берётся из `home.txt`, который пишет плагин: зашитый путь работал бы
+  // только у одной установки, а репозиторий публичный.
+  assert.ok(skill.includes('state\\dsh-gds\\home.txt'), 'скилл не читает путь к плагину')
+  const match = skill.match(/\$gds\\tools\\([\w.-]+\.mjs)/)
   assert.ok(match !== null, 'в скилле нет пути к скрипту')
   assert.ok(match[1].endsWith('gds-init.mjs'), `неожиданный скрипт: ${match[1]}`)
+})
+
+check('ни один скилл не содержит абсолютного пути к плагину', () => {
+  // Скилл с зашитым `E:\dsh-gds\...` работает только у того, кто поставил
+  // плагин именно туда. Клонировал в другое место — скилл зовёт
+  // несуществующий файл, и это выясняется в момент вызова.
+  for (const entry of readdirSync(join(ROOT, 'skills'), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const text = readFileSync(join(ROOT, 'skills', entry.name, 'SKILL.md'), 'utf8')
+    const hard = text.match(/[A-Za-z]:\\\\?[\w\\/-]*dsh-gds/g)
+    assert.equal(hard, null, `${entry.name} содержит абсолютный путь: ${hard?.[0] ?? ''}`)
+  }
 })
 
 check('скрипт инициализации лежит там, где его ждёт скилл', () => {
@@ -124,8 +139,8 @@ check('каждый скилл ссылается только на сущест
   for (const entry of readdirSync(join(ROOT, 'skills'), { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
     const text = readFileSync(join(ROOT, 'skills', entry.name, 'SKILL.md'), 'utf8')
-    for (const match of text.matchAll(/E:\\dsh-gds\\(tools\\[\w.-]+\.mjs)/g)) {
-      const relative = match[1].replace(/\\/g, '/')
+    for (const match of text.matchAll(/\$gds\\tools\\([\w.-]+\.mjs)/g)) {
+      const relative = `tools/${match[1]}`
       assert.ok(existsSync(join(ROOT, relative)), `${entry.name} ссылается на ${relative}, которого нет`)
     }
   }

@@ -31,8 +31,9 @@ godot_screenshot(output_path: "docs/screenshots/ГГГГ-ММ-ДД_<экран>_
 
 ## Шаг 3 — разбор локальной моделью
 
-```
-node "E:\dsh-gds\tools\gds-vision.mjs" --image "docs/screenshots/<файл>.png"
+```pwsh
+$gds = (Get-Content "$env:DSH_HOME\state\dsh-gds\home.txt" -Raw).Trim()
+node "$gds\tools\gds-vision.mjs" --image "docs/screenshots/<файл>.png"
 ```
 
 Скрипт печатает ответ модели. Модель по умолчанию — `qwen2.5vl:3b`, адрес

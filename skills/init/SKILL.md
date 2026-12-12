@@ -9,14 +9,24 @@ user-invocable: true
 Работа выполняется скриптом плагина, не вручную: он идемпотентен и никогда не
 перезаписывает существующие файлы.
 
-- скрипт: `E:\dsh-gds\tools\gds-init.mjs`
-- запуск: `node <скрипт> --target <каталог>`
+## Где скрипт
+
+Путь к каталогу плагина записан при его активации. Один раз в сессии прочитать:
+
+```pwsh
+$gds = (Get-Content "$env:DSH_HOME\state\dsh-gds\home.txt" -Raw).Trim()
+```
+
+Если файла нет — плагин не активирован; сказать это прямо, а не искать
+`gds-init.mjs` по диску.
+
+Дальше в примерах `$gds\tools\gds-init.mjs` — это тот путь.
 
 ## Три ветки
 
 | Состояние папки | Что делает |
 |---|---|
-| **Пусто** | создаёт скелет: папки, файлы, `STATE.md`, план работ |
+| **Пусто** | создаёт скелет: папки, файлы, `AGENTS.md`, `STATE.md`, план работ |
 | **Есть проект** | достраивает недостающее, существующее не перезаписывает |
 | **Нужен чужой проект** | сканирует источник, копирует слиянием, предлагает недостающие документы |
 
@@ -24,8 +34,8 @@ user-invocable: true
 
 1. **Осмотреться** — сканирование, ничего не пишет:
 
-   ```
-   node "E:\dsh-gds\tools\gds-init.mjs" --target . --scan
+   ```pwsh
+   node "$gds\tools\gds-init.mjs" --target . --scan
    ```
 
    Показывает: сколько файлов, какие языки, движок и его версия, git и ветка,
@@ -33,8 +43,8 @@ user-invocable: true
 
 2. **Пробный прогон** — тоже ничего не пишет:
 
-   ```
-   node "E:\dsh-gds\tools\gds-init.mjs" --target . --check
+   ```pwsh
+   node "$gds\tools\gds-init.mjs" --target . --check
    ```
 
 3. **Пересказать пользователю по-русски**: что за папка, сколько файлов
@@ -43,18 +53,18 @@ user-invocable: true
 
 4. **Выполнить** (фраза «инициализируй проект» и есть разрешение):
 
-   ```
-   node "E:\dsh-gds\tools\gds-init.mjs" --target .
+   ```pwsh
+   node "$gds\tools\gds-init.mjs" --target .
    ```
 
 5. **Отчитаться**: что создано, что не тронуто, что делать дальше
-   (`docs/SPEC.md`, `design/gdd/INDEX.md`).
+   (`docs/SPEC.md`, `design/gdd/INDEX.md`, заполнить `AGENTS.md`).
 
 ## Импорт из другой папки
 
-```
-node "E:\dsh-gds\tools\gds-init.mjs" --target . --from "E:\СтарыйПроект" --scan
-node "E:\dsh-gds\tools\gds-init.mjs" --target . --from "E:\СтарыйПроект"
+```pwsh
+node "$gds\tools\gds-init.mjs" --target . --from "E:\СтарыйПроект" --scan
+node "$gds\tools\gds-init.mjs" --target . --from "E:\СтарыйПроект"
 ```
 
 Импорт **сначала печатает отчёт о источнике**, потом копирует: после
@@ -69,9 +79,9 @@ node "E:\dsh-gds\tools\gds-init.mjs" --target . --from "E:\СтарыйПрое�
 
 ## Переезд: убрать наследство прежнего каркаса
 
-```
-node "E:\dsh-gds\tools\gds-init.mjs" --target . --migrate --check
-node "E:\dsh-gds\tools\gds-init.mjs" --target . --migrate
+```pwsh
+node "$gds\tools\gds-init.mjs" --target . --migrate --check
+node "$gds\tools\gds-init.mjs" --target . --migrate
 ```
 
 Переносит в `.archive/dsgs-ГГГГ-ММ-ДД/`: `.dsh/`, `.claude/`, `CLAUDE.md`,
@@ -108,6 +118,6 @@ node "E:\dsh-gds\tools\gds-init.mjs" --target . --migrate
 
 ## После инициализации
 
-Заполнить `docs/SPEC.md` (что строим) и `design/gdd/INDEX.md` (роутер
-документации). Дальше — крупные задачи в `docs/PLAN.md` и их шаги в
-`production/sprint.yaml`.
+Заполнить `docs/SPEC.md` (что строим), `design/gdd/INDEX.md` (роутер
+документации) и `AGENTS.md` (карта проекта: что это, куда смотреть).
+Дальше — крупные задачи в `docs/PLAN.md` и их шаги в `production/sprint.yaml`.

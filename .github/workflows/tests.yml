@@ -1,0 +1,106 @@
+# Прогон тестов на каждый push и pull request.
+#
+# Зачем в публичном репозитории: плагин обещает 677 проверок, но проверить
+# их можно только запустив. Без CI «тесты проходят» — это утверждение автора
+# на его машине, а не факт о коде.
+#
+# Windows и Linux вместе, потому что плагин живёт на обеих платформах:
+#   • Windows — основная среда (PowerShell, Godot, пути вида E:\);
+#   • Linux — проверка, что код не привязан к Windows без нужды.
+# Часть проверок на Linux пропускается осознанно (нужен powershell.exe или
+# браузер для PDF) и печатает `skip` — это видно в логе, а не скрыто.
+
+name: tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Тесты (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # Одна упавшая платформа не должна отменять другую: если на Linux
+      # сломалось что-то платформенное, результат Windows всё равно нужен.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Версия Node
+        run: node --version
+
+      - name: Все наборы тестов
+        run: node tests/all.mjs
+
+      - name: Подсчёт проверок
+        shell: bash
+        run: |
+          # Собираем число проверок из каждого набора. Нужно, чтобы в логе
+          # было видно, сколько именно прошло: «все наборы прошли» не
+          # говорит, не выродились ли они в пустые циклы.
+          total=0
+          suites=0
+          skipped=0
+          for file in tests/*.mjs; do
+            name=$(basename "$file")
+            [ "$name" = "all.mjs" ] && continue
+            out=$(node "$file" 2>&1 || true)
+            if echo "$out" | grep -qE 'проверок провалено'; then
+              echo "FAIL: $name"
+              echo "$out" | tail -5
+              exit 1
+            fi
+            count=$(echo "$out" | grep -oE 'все проверки прошли: [0-9]+' | grep -oE '[0-9]+' | head -1)
+            if [ -n "$count" ]; then
+              total=$((total + count))
+              suites=$((suites + 1))
+            fi
+            if echo "$out" | grep -qE 'пропущено'; then
+              n=$(echo "$out" | grep -oE 'пропущено [0-9]+' | grep -oE '[0-9]+' | head -1)
+              skipped=$((skipped + n))
+            fi
+          done
+          echo "проверок: $total в $suites наборах, пропущено: $skipped"
+          # Нижняя граница: если наборы вдруг начнут проходить вхолостую,
+          # число упадёт и это станет видно.
+          if [ "$total" -lt 600 ]; then
+            echo "ПОДОЗРИТЕЛЬНО: проверок меньше 600"
+            exit 1
+          fi
+
+      - name: Кодировка и формат
+        shell: bash
+        run: |
+          # UTF-8 без BOM, LF, перевод строки в конце — стандарт проекта.
+          # BOM в package.json уже один раз делал пакет невидимым для DSH.
+          bad=0
+          while IFS= read -r file; do
+            case "$file" in
+              *.png|*.jpg|*.webp|*.ico) continue ;;
+            esac
+            if head -c 3 "$file" | od -An -tx1 | grep -q 'ef bb bf'; then
+              echo "BOM: $file"
+              bad=1
+            fi
+            if grep -qU $'\r' "$file" 2>/dev/null; then
+              echo "CRLF: $file"
+              bad=1
+            fi
+          done < <(git ls-files)
+          if [ "$bad" -ne 0 ]; then exit 1; fi
+          echo "кодировка и переводы строк в порядке"

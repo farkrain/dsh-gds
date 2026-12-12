@@ -11,8 +11,9 @@ user-invocable: true
 
 ## Шаг 1 — собрать
 
-```
-node "E:\dsh-gds\tools\gds-dashboard.mjs" --target .
+```pwsh
+$gds = (Get-Content "$env:DSH_HOME\state\dsh-gds\home.txt" -Raw).Trim()
+node "$gds\tools\gds-dashboard.mjs" --target .
 ```
 
 Пишет `production/dashboard.html` и печатает три строки:
@@ -25,8 +26,8 @@ node "E:\dsh-gds\tools\gds-dashboard.mjs" --target .
 
 Посмотреть без записи:
 
-```
-node "E:\dsh-gds\tools\gds-dashboard.mjs" --target . --check
+```pwsh
+node "$gds\tools\gds-dashboard.mjs" --target . --check
 ```
 
 ## Шаг 2 — открыть
