@@ -82,7 +82,7 @@ import { parseYaml } from './yaml.mjs'
 export const name = 'dsh-gds'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.21.2'
+const VERSION = '0.21.3'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 

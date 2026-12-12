@@ -201,6 +201,39 @@ check('через сервис guard: чтение пути разрешено, 
   assert.ok(find('pwsh -NoProfile -File "C:\\x\\dsgs-init.ps1" -Target .'))
 })
 
+// ── карта проекта не врёт о файлах ───────────────────────────────────────────
+
+check('карта проекта ссылается только на создаваемые файлы', () => {
+  // AGENTS.md — карта: «что где лежит». Ссылка на файл, которого нет,
+  // отправляет человека и агента искать пустоту. Так было с
+  // `docs/JOURNAL.md`: журнал живёт в `.agents/journal/` по направлениям,
+  // а карта указывала на несуществующий файл — и попадала в каждый новый
+  // проект.
+  const map = readFileSync(join(ROOT, 'templates', 'AGENTS.md'), 'utf8')
+  const skeleton = new Set(planSkeleton(mkdtempSync(join(tmpdir(), 'gds-map-'))).create)
+  const promised = [
+    ...map.matchAll(/`((?:docs|design|production)\/[\w./-]+\.(?:md|yaml))`/g),
+  ].map((match) => match[1])
+
+  assert.ok(promised.length >= 4, `в карте не нашлось ссылок: ${promised.join(', ')}`)
+
+  // Известные исключения: их создаёт не скелет, а другой шаг.
+  const later = new Set([
+    'docs/engine-reference/VERSION.md', // появляется после /setup-engine
+  ])
+
+  const broken = promised.filter((path) => !skeleton.has(path) && !later.has(path))
+  assert.deepEqual(broken, [], `карта ссылается на несуществующее: ${broken.join(', ')}`)
+})
+
+check('карта не обещает журнал в docs/', () => {
+  // Журнал — каталог `.agents/journal/`, по файлу на направление. Обещание
+  // `docs/JOURNAL.md` — прямая ложь о структуре.
+  const map = readFileSync(join(ROOT, 'templates', 'AGENTS.md'), 'utf8')
+  assert.ok(!map.includes('docs/JOURNAL.md'), 'карта снова ссылается на docs/JOURNAL.md')
+  assert.ok(map.includes('.agents/journal'), 'карта должна называть настоящий журнал')
+})
+
 cleanup()
 
 if (failures > 0) {
