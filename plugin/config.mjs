@@ -73,6 +73,15 @@ export const DEFAULTS = {
     checkpoint: 'production/session-state/active.md',
   },
   init: { skeleton: true, importMerge: true },
+  // Разбор скриншотов игры локальной vision-моделью (скилл `ui-check`).
+  // Отдельный блок, а не часть `models`: это не роль маршрутизации, а
+  // отдельная модель для картинок, и путать их — значит отправлять картинки
+  // текстовой модели, которая ответит «не вижу изображения».
+  vision: {
+    model: 'qwen2.5vl:3b',
+    url: 'http://127.0.0.1:11434',
+    screenshots: 'docs/screenshots',
+  },
   page: { enabled: false },
 }
 
@@ -103,6 +112,7 @@ export function normalizeConfig(config) {
   const sprint = block(c.sprint, DEFAULTS.sprint)
   const memory = block(c.memory, DEFAULTS.memory)
   const init = block(c.init, DEFAULTS.init)
+  const vision = block(c.vision, DEFAULTS.vision)
   const page = block(c.page, DEFAULTS.page)
 
   return {
@@ -181,6 +191,11 @@ export function normalizeConfig(config) {
     init: {
       skeleton: bool(init.skeleton, DEFAULTS.init.skeleton),
       importMerge: bool(init.importMerge, DEFAULTS.init.importMerge),
+    },
+    vision: {
+      model: str(vision.model, DEFAULTS.vision.model),
+      url: str(vision.url, DEFAULTS.vision.url),
+      screenshots: str(vision.screenshots, DEFAULTS.vision.screenshots),
     },
     page: {
       enabled: bool(page.enabled, DEFAULTS.page.enabled),

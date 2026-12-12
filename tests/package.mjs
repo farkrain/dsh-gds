@@ -10,7 +10,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -105,6 +105,57 @@ check('в каталоге skills нет двух скиллов с одним �
     if (name) names.push(name[1].trim())
   }
   assert.equal(new Set(names).size, names.length, `дубли имён: ${names.join(', ')}`)
+})
+
+check('скиллов ровно пять — как в §7 ТЗ', () => {
+  // Каталог скиллов стоит токенов на каждом запросе: цель §19 — ~450 токенов
+  // на пять штук. Шестой скилл — это уже не «пять по ТЗ», а решение, которое
+  // надо принять осознанно.
+  const dirs = readdirSync(join(ROOT, 'skills'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort()
+  assert.deepEqual(dirs, ['dashboard', 'godot-workflow', 'init', 'sprint-plan', 'ui-check'])
+})
+
+check('каждый скилл ссылается только на существующие скрипты', () => {
+  // Скилл с путём к удалённому скрипту выглядит рабочим и молча падает при
+  // первом вызове — в момент, когда человек уже рассчитывает на результат.
+  for (const entry of readdirSync(join(ROOT, 'skills'), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const text = readFileSync(join(ROOT, 'skills', entry.name, 'SKILL.md'), 'utf8')
+    for (const match of text.matchAll(/E:\\dsh-era\\(tools\\[\w.-]+\.mjs)/g)) {
+      const relative = match[1].replace(/\\/g, '/')
+      assert.ok(existsSync(join(ROOT, relative)), `${entry.name} ссылается на ${relative}, которого нет`)
+    }
+  }
+})
+
+check('каждый скилл называет инструменты, которые у плагина есть', () => {
+  // Скилл `ui-check` в прежнем каркасе ссылался на `godot_run_project` и
+  // `godot_run_headless` — таких инструментов у нас нет: они называются
+  // `godot_run` и `godot_headless`. Инструкция, которая зовёт несуществующий
+  // инструмент, стоит дороже отсутствующей.
+  const known = new Set([
+    'godot_run',
+    'godot_headless',
+    'godot_screenshot',
+    'godot_eval',
+    'godot_stop',
+    'godot_export',
+    'godot_check',
+  ])
+  const legacy = ['godot_run_project', 'godot_run_headless', 'godot_bridge', 'godot_inspect']
+  for (const entry of readdirSync(join(ROOT, 'skills'), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const text = readFileSync(join(ROOT, 'skills', entry.name, 'SKILL.md'), 'utf8')
+    for (const name of legacy) {
+      assert.ok(!text.includes(name), `${entry.name} ссылается на несуществующий ${name}`)
+    }
+    for (const match of text.matchAll(/\bgodot_[a-z_]+/g)) {
+      assert.ok(known.has(match[0]), `${entry.name} зовёт неизвестный ${match[0]}`)
+    }
+  }
 })
 
 check('кириллица в манифесте читается, а не превращена в мохнатость', () => {

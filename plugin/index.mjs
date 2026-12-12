@@ -81,7 +81,7 @@ import { parseYaml } from './yaml.mjs'
 export const name = 'dsh-era'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.19.0'
+const VERSION = '0.20.0'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 

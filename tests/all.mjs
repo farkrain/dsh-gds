@@ -29,6 +29,7 @@ const SUITES = [
   'rollback.mjs',
   'lifecycle.mjs',
   'hooks.mjs',
+  'dashboard.mjs',
   'g1check.mjs',
 ]
 
