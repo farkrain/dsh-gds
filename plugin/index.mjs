@@ -41,7 +41,7 @@
  *   4 — секция правил: готово
  *   5 — guards G1–G6 + журнал: готово
  *   6 — скиллы: 2 из 5 (godot-workflow, init)
- *   7 — команды: готово (3 команды; инициализация стала скиллом)
+ *   7 — команды: 10, инициализация стала скиллом; /deploy и /session-close доделаны
  *   8 — документация: сборка GDD, PDF, проверка расхождений: готово
  *   9 — Godot-слой: 7 инструментов, замена godot-bridge: готово
  *  10 — спринт, задачи, граф, блокеры: готово
@@ -77,7 +77,7 @@ import { parseYaml } from './yaml.mjs'
 export const name = 'dsh-era'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.17.0'
+const VERSION = '0.18.0'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 

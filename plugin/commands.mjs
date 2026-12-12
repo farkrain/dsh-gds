@@ -48,6 +48,7 @@ import {
   parseJournal,
   readJournal,
   readPlan,
+  readStateNote,
   writeState,
 } from './memory.mjs'
 import { checkDrift, driftReport, readAllJournals, readIndexText } from './drift.mjs'
@@ -62,6 +63,7 @@ import {
   resolveRoles,
   routeTask,
   serverStatus,
+  shouldStopBeforeBuild,
   stopServer,
 } from './models.mjs'
 
@@ -453,6 +455,34 @@ export function importProject(fromDir, toDir, options = {}) {
 
   walk('')
   return { copied, kept, truncated }
+}
+
+/**
+ * Вызов PowerShell-скрипта с правильной кодировкой вывода.
+ *
+ * ПОЧЕМУ НЕ ПРОСТО `-File`. PowerShell 5.1 (`powershell.exe`, а не `pwsh`)
+ * пишет вывод в консольной кодовой странице — на русской Windows это cp866.
+ * Node читает stdout как UTF-8 и получает кракозябры: вместо «Сборка: готово»
+ * в отчёте появляется `?+?...`. Это не косметика: `/deploy` пересказывает
+ * вывод сборки и выкладки, и по нему человек решает, прошло ли.
+ *
+ * Проверено на живом прогоне 2026-12-12: тот же скрипт с BOM и с
+ * `[Console]::OutputEncoding = UTF8` читается правильно; без установки
+ * кодировки — мусор. Скрипты проекта при этом пишутся с BOM, иначе
+ * PowerShell 5.1 читает их как ANSI и ломает русский текст ещё на входе.
+ *
+ * После исправления прямая и обёрнутая формы:
+ *   `-File <скрипт>`              → мусор
+ *   `-Command "[Console]...; &"`  → читаемый русский
+ */
+export function powershellScript(scriptPath, extra = []) {
+  const quote = (value) => `'${String(value).replace(/'/g, "''")}'`
+  const parts = [`[Console]::OutputEncoding=[System.Text.Encoding]::UTF8`]
+  parts.push(`& ${quote(scriptPath)}${extra.map((arg) => ` ${quote(arg)}`).join('')}`)
+  // Код возврата скрипта должен дойти до нас: `exit` внутри `&` завершает
+  // обёртку, а если скрипт не вызывал `exit`, берём `$LASTEXITCODE`.
+  parts.push('exit $(if ($LASTEXITCODE) { $LASTEXITCODE } else { 0 })')
+  return ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', parts.join('; ')]
 }
 
 /**
@@ -891,15 +921,28 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
 
         const pending = readPending(resolve(cwd, cfg.sprint.pendingFile))
         const links = checkPlanLinks(plan, read.data)
+
+        // Ручной раздел «Что в работе» переживает пересборку: это
+        // единственный текст, который пишет человек, и терять его при
+        // каждом `/state` нельзя.
+        let note = ''
+        try {
+          if (existsSync(statePath)) note = readStateNote(readFileSync(statePath, 'utf8'))
+        } catch {
+          /* старый STATE.md не прочитался — соберём без заметки */
+        }
+
         const text = buildState({
           plan,
           sprint: read.data,
           pending,
           journals: listJournals(journalDir),
+          note,
         })
         writeState(statePath, text)
 
         const lines = [`STATE.md собран: ${text.length} символов`]
+        if (note !== '') lines.push('Раздел «Что в работе» сохранён из прежнего файла.')
         if (text.length > 4000) lines.push('Внимание: больше бюджета в 4000 символов.')
         if (links.findings.length > 0) {
           lines.push('')
@@ -1246,20 +1289,57 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
     },
   })
 
-  /** `/deploy` — механическая часть выкладки. */
+  /**
+   * `/deploy` — механическая часть выкладки.
+   *
+   * По ТЗ §8: поднять версию, собрать, выложить, проверить с сервера.
+   * Первая версия делала два шага из четырёх и заканчивала фразой «сборку
+   * выполняет модель» — то есть обещала шаг, которого не было.
+   *
+   * Порядок важен: локальный сервер модели останавливается **до** сборки
+   * (`stopBeforeBuild`), иначе он жжёт память под сборкой, которую не
+   * обслуживает. Остановка не отменяет выкладку: если сервер не поднялся,
+   * останавливать нечего.
+   *
+   * Флаги: `--no-bump`, `--no-build`, `--no-sync`.
+   */
   commands.register({
     name: 'deploy',
     description:
-      'Выложить сборку: поднять версию, собрать, отправить на сервер; --no-bump — без подъёма версии',
+      'Выложить сборку: остановить локальный сервер, поднять версию, собрать, отправить на сервер; ' +
+      '--no-bump / --no-build / --no-sync — пропустить шаг',
     handler: async (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
         const cwd = resolveCwd(invocation)
         if (cwd === null) return failure(NO_CWD)
+        const flag = (name) => args.flags.includes(name)
         const steps = []
 
+        // ── 0. Локальный сервер перед сборкой ──────────────────────────────
+        if (!shouldStopBeforeBuild(cfg, 'build')) {
+          steps.push('Сервер: остановка перед сборкой выключена (models.stopBeforeBuild)')
+        } else {
+          try {
+            const server = await serverStatus(cfg.models.localBaseUrl)
+            if (server.up !== true) {
+              steps.push('Сервер: не запущен — останавливать нечего')
+            } else {
+              const stopped = await stopServer(cfg)
+              steps.push(
+                stopped.ok
+                  ? 'Сервер: остановлен перед сборкой'
+                  : `Сервер: не остановлен — ${stopped.reason ?? 'причина не названа'}`,
+              )
+            }
+          } catch (error) {
+            steps.push(`Сервер: состояние не проверено (${error instanceof Error ? error.message : String(error)})`)
+          }
+        }
+
+        // ── 1. Версия ──────────────────────────────────────────────────────
         const bumpScript = join(cwd, 'tools', 'bump-version.mjs')
-        if (args.flags.includes('--no-bump')) {
+        if (flag('--no-bump')) {
           steps.push('Подъём версии: пропущен (--no-bump)')
         } else if (existsSync(bumpScript)) {
           const run = await runCommand(ctx, ['node', bumpScript], cwd, 120000)
@@ -1269,26 +1349,69 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
               : `Подъём версии: ОШИБКА (код ${run.exitCode})\n${tail(run.stderr || run.stdout)}`,
           )
         } else {
-          steps.push('Подъём версии: скрипт tools/bump-version.mjs не найден — шаг пропущен')
+          steps.push('Подъём версии: скрипта tools/bump-version.mjs нет — шаг пропущен')
         }
 
-        const syncScript = join(cwd, 'infra', 'sync-server.ps1')
-        if (existsSync(syncScript)) {
-          const run = await runCommand(
-            ctx,
-            ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', syncScript],
-            cwd,
-          )
-          steps.push(
-            run.ok
-              ? `Отправка на сервер: готово\n${tail(run.stdout)}`
-              : `Отправка на сервер: ОШИБКА (код ${run.exitCode})\n${tail(run.stderr || run.stdout)}`,
-          )
+        // ── 2. Сборка ──────────────────────────────────────────────────────
+        if (flag('--no-build')) {
+          steps.push('Сборка: пропущена (--no-build)')
         } else {
-          steps.push('Отправка на сервер: скрипт infra/sync-server.ps1 не найден — шаг пропущен')
+          // Сборка проекта — его собственный скрипт: у каждой игры свой набор
+          // платформ и свои пресеты экспорта. Придумывать за неё нельзя.
+          const buildScript = ['tools/build-platforms.ps1', 'tools/build-alpha.ps1', 'tools/build.ps1']
+            .map((rel) => join(cwd, rel))
+            .find((path) => existsSync(path))
+
+          if (buildScript !== undefined) {
+            const run = await runCommand(
+              ctx,
+              powershellScript(buildScript),
+              cwd,
+              1800000,
+            )
+            steps.push(
+              run.ok
+                ? `Сборка: готово (${relative(cwd, buildScript).replace(/\\/g, '/')})\n${tail(run.stdout)}`
+                : `Сборка: ОШИБКА (код ${run.exitCode})\n${tail(run.stderr || run.stdout)}`,
+            )
+          } else {
+            const presets = join(cwd, 'export_presets.cfg')
+            const srcPresets = join(cwd, 'src', 'export_presets.cfg')
+            if (existsSync(presets) || existsSync(srcPresets)) {
+              steps.push(
+                'Сборка: есть export_presets.cfg, но нет скрипта сборки. ' +
+                  'Соберите через godot_export — команда не угадывает пресеты и пути вывода.',
+              )
+            } else {
+              steps.push('Сборка: ни скрипта сборки, ни export_presets.cfg — шаг пропущен')
+            }
+          }
         }
 
-        steps.push('', 'Сборку клиента выполняет модель через godot_export (задача 9).')
+        // ── 3. Выкладка и проверка ─────────────────────────────────────────
+        // sync-server.ps1 сам проверяет результат с сервера и возвращает 0/1.
+        // Поэтому «проверка» — это его код возврата, а не отдельная выдумка.
+        if (flag('--no-sync')) {
+          steps.push('Выкладка: пропущена (--no-sync)')
+        } else {
+          const syncScript = join(cwd, 'infra', 'sync-server.ps1')
+          if (!existsSync(syncScript)) {
+            steps.push('Выкладка: скрипта infra/sync-server.ps1 нет — шаг пропущен')
+          } else {
+            const run = await runCommand(
+              ctx,
+              powershellScript(syncScript),
+              cwd,
+              1800000,
+            )
+            steps.push(
+              run.ok
+                ? `Выкладка: готово, проверка с сервера пройдена\n${tail(run.stdout)}`
+                : `Выкладка: ОШИБКА (код ${run.exitCode}) — проверка с сервера не прошла\n${tail(run.stderr || run.stdout)}`,
+            )
+          }
+        }
+
         return result(steps.join('\n'))
       } catch (error) {
         return failure(`deploy не выполнен: ${error instanceof Error ? error.message : String(error)}`)
@@ -1296,43 +1419,204 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
     },
   })
 
-  /** `/session-close` — журнал, чекпоинт, коммит. */
+  /**
+   * `/session-close` — закрыть сессию так, чтобы следующая была дешевле.
+   *
+   * По ТЗ §8 команда делает: журнал, чекпоинт, `STATE.md`, коммит, выкладку.
+   * Первая версия делала полтора шага из пяти: писала строку в журнал и
+   * сообщала число изменённых файлов. Сессия закрывалась «успешно», а
+   * `STATE.md` оставался старым, расхождения не проверялись, сервер
+   * продолжал жечь память. Здесь — все шаги, каждый с честным результатом.
+   *
+   * Флаги: `--no-commit`, `--no-deploy`, `--no-check`.
+   */
   commands.register({
     name: 'session-close',
     description:
-      'Закрыть сессию: записать журнал, обновить состояние, показать изменения git; --no-commit — без коммита',
+      'Закрыть сессию: журнал, чекпоинт, STATE.md, расхождения, выкладка, коммит; ' +
+      '--no-commit / --no-deploy / --no-check — пропустить шаг',
     handler: async (invocation) => {
       try {
         const args = parseArgs(invocation.rawInput)
         const cwd = resolveCwd(invocation)
         if (cwd === null) return failure(NO_CWD)
+        const flag = (name) => args.flags.includes(name)
         const steps = []
         const now = new Date().toISOString().slice(0, 10)
 
-        // Чекпоинт: дописываем строку в журнал по направлениям.
+        // ── 1. Журнал ──────────────────────────────────────────────────────
         const journalDir = resolve(cwd, cfg.memory.journal)
-        const journalFile = join(journalDir, 'session.md')
         try {
-          mkdirSync(journalDir, { recursive: true })
-          const header = existsSync(journalFile) ? '' : '# Журнал сессий\n\n'
-          const line = `- ${now}: сессия закрыта через /session-close\n`
-          writeFileSync(journalFile, header + (existsSync(journalFile) ? readFileSync(journalFile, 'utf8') : '') + line, 'utf8')
-          steps.push(`Журнал: записано в ${journalFile}`)
+          const written = appendJournal(journalDir, 'session', {
+            title: 'сессия закрыта',
+            date: now,
+            body: `Закрыто командой /session-close. Чекпоинт: \`${cfg.memory.checkpoint}\`.`,
+          })
+          steps.push(
+            written.ok
+              ? `Журнал: дописано в ${cfg.memory.journal}/session.md`
+              : `Журнал: не записан — ${written.reason}`,
+          )
         } catch (error) {
           steps.push(`Журнал: не записан (${error instanceof Error ? error.message : String(error)})`)
         }
 
-        // Состояние: проверяем наличие, но не переписываем — это работа модели.
-        const statePath = resolve(cwd, cfg.memory.state)
-        steps.push(
-          existsSync(statePath)
-            ? `Состояние: ${statePath} на месте (обновляет модель по смыслу)`
-            : `Состояние: ${statePath} отсутствует — создайте через /init`,
-        )
+        // ── 2. Чекпоинт ────────────────────────────────────────────────────
+        // Файл, из которого следующий запуск продолжает после обрыва.
+        const checkpointPath = resolve(cwd, cfg.memory.checkpoint)
+        try {
+          mkdirSync(dirname(checkpointPath), { recursive: true })
+          const sprintRead = readRoadmap(resolve(cwd, cfg.sprint.file))
+          const lines = [`# Чекпоинт сессии ${now}`, '']
+          if (sprintRead.ok) {
+            const summary = sprintSummary(sprintRead.data)
+            lines.push(`Спринт: ${summary.total} задач, закрыто ${summary.done}`)
+            const ready = readyTasks(sprintRead.data)
+            if (ready.length > 0) {
+              lines.push('', '## Готово к работе', '')
+              for (const item of ready.slice(0, 8)) {
+                lines.push(`- ${typeof item.id === 'string' ? item.id : ''} ${item.title ?? ''}`.trim())
+              }
+            }
+          } else {
+            lines.push(`План работ: ${sprintRead.reason}`)
+          }
+          const status = await runCommand(ctx, ['git', 'status', '--porcelain'], cwd, 60000)
+          if (status.ok) {
+            const changed = status.stdout.trim() === '' ? 0 : status.stdout.trim().split('\n').length
+            lines.push('', '## Незакоммиченное', '', changed === 0 ? '_чисто_' : `Изменённых файлов: ${changed}`)
+          }
+          writeFileSync(checkpointPath, `${lines.join('\n')}\n`, 'utf8')
+          steps.push(`Чекпоинт: ${cfg.memory.checkpoint}`)
+        } catch (error) {
+          steps.push(`Чекпоинт: не записан (${error instanceof Error ? error.message : String(error)})`)
+        }
 
-        // Коммит.
-        if (args.flags.includes('--no-commit')) {
-          steps.push('Коммит: пропущен (--no-commit)')
+        // ── 3. STATE.md ────────────────────────────────────────────────────
+        const statePath = resolve(cwd, cfg.memory.state)
+        try {
+          const sprintRead = readRoadmap(resolve(cwd, cfg.sprint.file))
+          if (!sprintRead.ok) {
+            steps.push(`Состояние: не пересобрано — ${sprintRead.reason}`)
+          } else {
+            let note = ''
+            if (existsSync(statePath)) note = readStateNote(readFileSync(statePath, 'utf8'))
+            const text = buildState({
+              plan: readPlan(resolve(cwd, cfg.memory.plan)),
+              sprint: sprintRead.data,
+              pending: readPending(resolve(cwd, cfg.sprint.pendingFile)),
+              journals: listJournals(journalDir),
+              note,
+            })
+            writeState(statePath, text)
+            steps.push(`Состояние: ${cfg.memory.state} пересобран (${text.length} символов)`)
+          }
+        } catch (error) {
+          steps.push(`Состояние: не пересобрано (${error instanceof Error ? error.message : String(error)})`)
+        }
+
+        // ── 4. Расхождения ─────────────────────────────────────────────────
+        if (flag('--no-check')) {
+          steps.push('Расхождения: проверка пропущена (--no-check)')
+        } else {
+          try {
+            const sprintRead = readRoadmap(resolve(cwd, cfg.sprint.file))
+            const docsRoot = resolve(cwd, cfg.docs.root)
+            if (!sprintRead.ok) {
+              steps.push(`Расхождения: не проверены — ${sprintRead.reason}`)
+            } else {
+              const docFragments = []
+              for (const file of listFragments(docsRoot)) {
+                try {
+                  docFragments.push({ file, text: readFileSync(resolve(docsRoot, file), 'utf8') })
+                } catch {
+                  /* о непрочитанном фрагменте скажет проверка индекса */
+                }
+              }
+              const journalRead = readAllJournals(resolve(cwd, cfg.memory.journal), parseJournal)
+              const findings = checkDrift({
+                plan: readPlan(resolve(cwd, cfg.memory.plan)),
+                sprint: sprintRead.data,
+                stateText: existsSync(statePath) ? readFileSync(statePath, 'utf8') : '',
+                docsRoot,
+                indexText: readIndexText(docsRoot) ?? '',
+                listFragments: () => listFragments(docsRoot),
+                projectRoot: cwd,
+                docFragments,
+                journalEntries: journalRead.entries,
+                journalAvailable: journalRead.ok,
+              })
+              const errors = findings.filter((item) => item.level === 'error')
+              steps.push(
+                errors.length === 0
+                  ? `Расхождения: ${findings.length === 0 ? 'нет' : `${findings.length} предупреждений, ошибок нет`}`
+                  : `Расхождения: ОШИБОК ${errors.length} — ${errors[0].where}: ${errors[0].message}`,
+              )
+            }
+          } catch (error) {
+            steps.push(`Расхождения: не проверены (${error instanceof Error ? error.message : String(error)})`)
+          }
+        }
+
+        // ── 5. Документация ────────────────────────────────────────────────
+        if (cfg.docs.buildOnSessionClose === true) {
+          try {
+            const docsRoot = resolve(cwd, cfg.docs.root)
+            const check = checkDocs(docsRoot)
+            const errors = check.findings.filter((item) => item.level === 'error')
+            if (errors.length > 0) {
+              steps.push(`Документация: не собрана, ошибок ${errors.length}`)
+            } else {
+              const built = buildGdd(docsRoot)
+              if (built.ok) {
+                writeFileSync(resolve(cwd, cfg.docs.build), built.text, 'utf8')
+                steps.push(`Документация: ${cfg.docs.build} собран (${built.count} фрагментов)`)
+              } else {
+                steps.push(`Документация: не собрана — ${built.reason}`)
+              }
+            }
+          } catch (error) {
+            steps.push(`Документация: не собрана (${error instanceof Error ? error.message : String(error)})`)
+          }
+        }
+
+        // ── 6. Локальный сервер ────────────────────────────────────────────
+        try {
+          const server = await serverStatus(cfg.models.localBaseUrl)
+          if (server.up !== true) {
+            steps.push('Сервер: не запущен')
+          } else {
+            const stopped = await stopServer(cfg)
+            steps.push(stopped.ok ? 'Сервер: остановлен' : `Сервер: не остановлен — ${stopped.reason ?? ''}`)
+          }
+        } catch (error) {
+          steps.push(`Сервер: состояние не проверено (${error instanceof Error ? error.message : String(error)})`)
+        }
+
+        // ── 7. Выкладка ────────────────────────────────────────────────────
+        if (flag('--no-deploy')) {
+          steps.push('Выкладка: пропущена (--no-deploy)')
+        } else {
+          const syncScript = join(cwd, 'infra', 'sync-server.ps1')
+          if (!existsSync(syncScript)) {
+            steps.push('Выкладка: скрипта infra/sync-server.ps1 нет — шаг пропущен')
+          } else {
+            const run = await runCommand(
+              ctx,
+              powershellScript(syncScript),
+              cwd,
+            )
+            steps.push(
+              run.ok
+                ? `Выкладка: готово\n${tail(run.stdout)}`
+                : `Выкладка: ОШИБКА (код ${run.exitCode})\n${tail(run.stderr || run.stdout)}`,
+            )
+          }
+        }
+
+        // ── 8. Коммит ──────────────────────────────────────────────────────
+        if (flag('--no-commit') || cfg.commit !== 'onSessionClose') {
+          steps.push(`Коммит: пропущен (${flag('--no-commit') ? '--no-commit' : `commit: ${cfg.commit}`})`)
         } else {
           const status = await runCommand(ctx, ['git', 'status', '--porcelain'], cwd, 60000)
           if (!status.ok) {
@@ -1341,7 +1625,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
             steps.push('Коммит: изменений нет')
           } else {
             const changed = status.stdout.trim().split('\n').length
-            steps.push(`Коммит: изменений ${changed} — выполните git add/commit с осмысленным сообщением`)
+            steps.push(`Коммит: изменений ${changed} — сообщение пишет модель, git add/commit за ней`)
           }
         }
 

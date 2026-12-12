@@ -63,7 +63,15 @@ export const DEFAULTS = {
   // tools/render-roadmap.mjs и tools/check-state.mjs. Совпадение путей при
   // разных форматах давало уверенный неверный ответ «задач: 0».
   sprint: { file: 'production/sprint.yaml', pendingFile: 'docs/DECISIONS-PENDING.md' },
-  memory: { journal: '.agents/journal', state: 'STATE.md', plan: 'docs/PLAN.md' },
+  memory: {
+    journal: '.agents/journal',
+    state: 'STATE.md',
+    plan: 'docs/PLAN.md',
+    // Чекпоинт сессии: файл, из которого следующий запуск продолжает, если
+    // сессия оборвалась. Отдельно от STATE.md: STATE — «где мы» для человека
+    // и для промта, чекпоинт — «на чём остановились» для продолжения работы.
+    checkpoint: 'production/session-state/active.md',
+  },
   init: { skeleton: true, importMerge: true },
   page: { enabled: false },
 }
@@ -168,6 +176,7 @@ export function normalizeConfig(config) {
       journal: str(memory.journal, DEFAULTS.memory.journal),
       state: str(memory.state, DEFAULTS.memory.state),
       plan: str(memory.plan, DEFAULTS.memory.plan),
+      checkpoint: str(memory.checkpoint, DEFAULTS.memory.checkpoint),
     },
     init: {
       skeleton: bool(init.skeleton, DEFAULTS.init.skeleton),

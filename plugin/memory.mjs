@@ -511,3 +511,38 @@ export function writeState(path, text) {
 export function stateSize(text) {
   return String(text ?? '').length
 }
+
+/**
+ * Читает ручной раздел «Что в работе» из существующего `STATE.md`.
+ *
+ * Зачем: это **единственный** раздел, который правит человек. Без чтения
+ * пересборка стирала бы его — и человек терял бы то, что написал руками,
+ * каждый раз, когда запускает `/state` или закрывает сессию. Собранный файл
+ * не должен уничтожать ручной текст, который в нём был.
+ *
+ * Возвращает пустую строку, если файла нет, раздела нет или в нём заглушка
+ * `_не указано_`.
+ */
+export function readStateNote(text) {
+  const source = String(text ?? '')
+  if (source === '') return ''
+
+  const lines = source.split(/\r?\n/)
+  const start = lines.findIndex((line) => /^##\s+Что в работе\s*$/.test(line))
+  if (start < 0) return ''
+
+  const collected = []
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (/^##\s/.test(line)) break
+    collected.push(line)
+  }
+
+  // Убираем пустые строки по краям и заглушку: заглушка — не ручной текст.
+  while (collected.length > 0 && collected[0].trim() === '') collected.shift()
+  while (collected.length > 0 && collected[collected.length - 1].trim() === '') collected.pop()
+
+  const body = collected.join('\n').trim()
+  if (body === '' || body === '_не указано_') return ''
+  return body
+}
