@@ -1,5 +1,5 @@
 /**
- * Тесты переезда проекта: наследство прежнего каркаса в архив.
+ * Тесты переезда проекта: служебные каталоги другого инструмента в архив.
  *
  * Зачем: это операция, которая **перемещает** файлы. Ошибка здесь не
  * показывается сообщением — она теряет историю проекта. Поэтому проверяется
@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import {
-  DSGS_LEGACY,
+  OTHER_TOOL_SERVICE,
   archiveName,
   importProject,
   migrateProject,
@@ -46,7 +46,7 @@ function tempDir(label) {
   return mkdtempSync(join(tmpdir(), `era-${label}-`))
 }
 
-/** Каталог с наследством прежнего каркаса. */
+/** Каталог со служебными каталогами другого инструмента. */
 function legacyProject() {
   const dir = tempDir('legacy')
   mkdirSync(join(dir, '.dsh', 'skills', 'adopt'), { recursive: true })
@@ -65,23 +65,23 @@ function legacyProject() {
   return dir
 }
 
-// ── список наследства ────────────────────────────────────────────────────────
+// ── список служебного ────────────────────────────────────────────────────────
 
-check('наследство перечислено явно', () => {
+check('служебное перечислено явно', () => {
   for (const name of ['.dsh', '.claude', 'CLAUDE.md', 'dsh-src', '.dsgs-installed.json']) {
-    assert.ok(DSGS_LEGACY.includes(name), `${name} должен быть в списке`)
+    assert.ok(OTHER_TOOL_SERVICE.includes(name), `${name} должен быть в списке`)
   }
 })
 
-check('список наследства не трогает содержимое проекта', () => {
+check('список служебного не трогает содержимое проекта', () => {
   for (const keep of ['docs', 'design', 'production', 'src', 'server', 'tools', 'STATE.md', 'AGENTS.md']) {
-    assert.ok(!DSGS_LEGACY.includes(keep), `${keep} — не наследство`)
+    assert.ok(!OTHER_TOOL_SERVICE.includes(keep), `${keep} — не служебное`)
   }
 })
 
 // ── план ─────────────────────────────────────────────────────────────────────
 
-check('planMigrate: находит наследство и не пишет', () => {
+check('planMigrate: находит служебное и не пишет', () => {
   const dir = legacyProject()
   try {
     const plan = planMigrate(dir)
@@ -132,12 +132,12 @@ check('archiveName: уникален при повторном вызове', ()
 
 // ── перенос ──────────────────────────────────────────────────────────────────
 
-check('migrateProject: переносит наследство в архив', () => {
+check('migrateProject: переносит служебное в архив', () => {
   const dir = legacyProject()
   try {
     const done = migrateProject(dir, TEMPLATES)
     assert.equal(done.empty, false)
-    for (const name of DSGS_LEGACY) {
+    for (const name of OTHER_TOOL_SERVICE) {
       assert.ok(!existsSync(join(dir, name)), `${name} должен уйти из корня`)
       assert.ok(existsSync(join(done.archive, name)), `${name} должен быть в архиве`)
     }
@@ -234,12 +234,12 @@ check('migrateProject: два прогона не затирают истори�
 
 // ── импорт ───────────────────────────────────────────────────────────────────
 
-check('importProject: наследство каркаса не приезжает', () => {
+check('importProject: служебное другого инструмента не приезжает', () => {
   const from = legacyProject()
   const to = tempDir('import')
   try {
     const result = importProject(from, to)
-    for (const name of DSGS_LEGACY) {
+    for (const name of OTHER_TOOL_SERVICE) {
       assert.ok(!existsSync(join(to, name)), `${name} не должен копироваться`)
     }
     assert.ok(existsSync(join(to, 'README.md')), 'содержимое проекта копируется')
@@ -353,7 +353,7 @@ check('скелет создаёт карту проекта', () => {
   }
 })
 
-check('скелет не содержит наследства каркаса', () => {
+check('скелет не содержит служебного другого инструмента', () => {
   const dir = tempDir('skeleton-clean')
   try {
     const plan = planSkeleton(dir)
