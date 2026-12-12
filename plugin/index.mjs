@@ -67,6 +67,10 @@ import { registerCommands } from './commands.mjs'
 import { buildGuards, shellCommand } from './guards.mjs'
 import { applyPending, effectiveGuards, effectiveLocalFirst, readLive, writeLive } from './live.mjs'
 import { makeLogger } from './logger.mjs'
+import { briefState, parseJournal, readPlan } from './memory.mjs'
+import { checkDrift, readAllJournals, readIndexText } from './drift.mjs'
+import { listFragments } from './docs.mjs'
+import { readRoadmap } from './sprint.mjs'
 import { registerRoute } from './page.mjs'
 import { registerSkills } from './skills.mjs'
 import { dshHome, stateFile } from './state.mjs'
@@ -77,7 +81,7 @@ import { parseYaml } from './yaml.mjs'
 export const name = 'dsh-era'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.18.0'
+const VERSION = '0.19.0'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -573,7 +577,6 @@ export function apply(ctx, config) {
       },
       { global: true },
     )
-
     ctx.inject(['agents'], (scoped) => {
       if (scoped.agents === undefined || typeof scoped.agents.list !== 'function') return
       resolveSessionCwd = () => {
@@ -596,6 +599,127 @@ export function apply(ctx, config) {
         return ''
       }
     })
+  })
+
+  /**
+   * Сводка `STATE.md` в промт — замена хука `session-start` из DSGS.
+   *
+   * Хук внедрял короткую сводку на старте сессии. Здесь то же самое, но
+   * честнее: секция промта с текстом-функцией пересобирается на **каждом**
+   * запросе, поэтому сводка не устаревает в длинной сессии, а отражает файл
+   * на диске прямо сейчас.
+   *
+   * Почему не весь файл: `STATE.md` — до 4000 символов, ~2000 токенов на
+   * каждый запрос. Сводка — ~350 символов. Разница между «знать, где мы» и
+   * «платить за это шестую часть бюджета».
+   *
+   * Почему внутри `agent/created`: адрес проекта знает только агент, а
+   * `AssembleContext` в DSH каталога не содержит.
+   */
+  mount('session-state', () => {
+    if (!cfg.prompt.enabled) {
+      log.info('модуль session-state выключен вместе с prompt')
+      return
+    }
+
+    // Расхождения считаются один раз на сессию — как хук `state-drift`.
+    // Считать их на каждом запросе незачем: за один ход они не меняются, а
+    // чтение всех фрагментов документации стоит секунд на большом проекте.
+    const sessionDrift = { line: '' }
+
+    /** Пересчитывает расхождения и оставляет одну строку для промта. */
+    const refreshDrift = (cwd) => {
+      try {
+        const docsRoot = join(cwd, cfg.docs.root)
+        const sprintRead = readRoadmap(join(cwd, cfg.sprint.file))
+        if (!sprintRead.ok) {
+          sessionDrift.line = ''
+          return
+        }
+        const docFragments = []
+        for (const file of listFragments(docsRoot)) {
+          try {
+            docFragments.push({ file, text: readFileSync(join(docsRoot, file), 'utf8') })
+          } catch {
+            /* о непрочитанном фрагменте скажет проверка индекса */
+          }
+        }
+        const journalRead = readAllJournals(join(cwd, cfg.memory.journal), parseJournal)
+        const statePath = join(cwd, cfg.memory.state)
+        const drift = checkDrift({
+          plan: readPlan(join(cwd, cfg.memory.plan)),
+          sprint: sprintRead.data,
+          stateText: existsSync(statePath) ? readFileSync(statePath, 'utf8') : '',
+          docsRoot,
+          indexText: readIndexText(docsRoot) ?? '',
+          listFragments: () => listFragments(docsRoot),
+          projectRoot: cwd,
+          docFragments,
+          journalEntries: journalRead.entries,
+          journalAvailable: journalRead.ok,
+        })
+        const errors = drift.errors ?? 0
+        const warnings = drift.warnings ?? 0
+        if (errors === 0 && warnings === 0) {
+          sessionDrift.line = ''
+        } else if (errors > 0) {
+          sessionDrift.line = `Расхождения: ${errors} ошибок, ${warnings} предупреждений — подробности в /drift`
+        } else {
+          sessionDrift.line = `Расхождения: ${warnings} предупреждений — подробности в /drift`
+        }
+      } catch {
+        sessionDrift.line = ''
+      }
+    }
+
+    ctx.on(
+      'agent/created',
+      ({ agent }) => {
+        try {
+          const cwd = agent?.session?.header?.cwd
+          if (typeof cwd !== 'string' || cwd === '') return
+          const scoped = agent.ctx
+          if (!scoped || !scoped.systemPrompt || typeof scoped.systemPrompt.section !== 'function') {
+            log.warn('agent.ctx.systemPrompt недоступен: сводка STATE.md не смонтирована')
+            return
+          }
+
+          refreshDrift(cwd)
+          const statePath = join(cwd, cfg.memory.state)
+
+          scoped.systemPrompt.section({
+            name: 'project:era-state',
+            // После ядра правил (560), до остального: это подсказка о
+            // состоянии, а не правило.
+            order: cfg.prompt.order + 10,
+            text: () => {
+              try {
+                const lines = existsSync(statePath)
+                  ? briefState(readFileSync(statePath, 'utf8'))
+                  : []
+                if (sessionDrift.line !== '') lines.push(sessionDrift.line)
+                if (lines.length === 0) return ''
+                return [
+                  '# Где мы сейчас (сводка STATE.md)',
+                  '',
+                  ...lines,
+                  '',
+                  'Полная страница — `STATE.md`. Читай её, когда нужен контекст;',
+                  'эта сводка только чтобы не начинать с нуля.',
+                ].join('\n')
+              } catch {
+                // Сводка — удобство, а не условие работы: сбой чтения не
+                // должен ломать запрос.
+                return ''
+              }
+            },
+          })
+        } catch (error) {
+          log.warn(`сводка STATE.md не смонтирована: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      },
+      { global: true },
+    )
   })
 
   log.info(`активирован v${VERSION}`)

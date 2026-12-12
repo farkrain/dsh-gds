@@ -28,6 +28,7 @@ const SUITES = [
   'migrate.mjs',
   'rollback.mjs',
   'lifecycle.mjs',
+  'hooks.mjs',
   'g1check.mjs',
 ]
 

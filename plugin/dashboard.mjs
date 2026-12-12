@@ -30,6 +30,7 @@ import {
 import { listJournals, parseJournal, readPlan, readJournal } from './memory.mjs'
 import { ROLE_TITLES, describeRoles, isLocal, resolveRoles, serverStatus } from './models.mjs'
 import { readPending } from './pending.mjs'
+import { detectGaps } from './scan.mjs'
 import { allTasks, checkGraph, readRoadmap, readyTasks, sprintSummary } from './sprint.mjs'
 import { countInWindow, readUsage, usageReport } from './usage.mjs'
 
@@ -83,6 +84,7 @@ export function overviewTab(ctx) {
       pending: [],
       blockers: [],
       drift: null,
+      gaps: [],
       problems: ['каталог сессии не определён: страница не знает, какой проект читать'],
       cwdKnown: false,
     }
@@ -97,9 +99,14 @@ export function overviewTab(ctx) {
     pending: [],
     blockers: [],
     drift: null,
+    gaps: [],
     problems: [],
     cwdKnown: true,
   }
+
+  // Чего не хватает — проверка наличия файлов, без обхода проекта.
+  // Заменяет хук `detect-gaps` из DSGS.
+  result.gaps = detectGaps(cwd, cfg)
 
   if (!read.ok) {
     result.problems.push(read.reason)

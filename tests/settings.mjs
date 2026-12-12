@@ -603,6 +603,28 @@ await check('index.mjs подключает реестр пресетов', () =
   assert.ok(text.includes('broken'), 'сломанный пресет должен быть виден')
 })
 
+await check('overviewTab: показывает, чего не хватает в проекте', async () => {
+  // Замена хука detect-gaps: список идёт на вкладку «Обзор».
+  const dir = tempDir('gaps-tab')
+  mkdirSync(join(dir, 'production'), { recursive: true })
+  writeFileSync(join(dir, 'production/sprint.yaml'), 'epics: []\n', 'utf8')
+
+  const data = await overviewTab({ cwd: dir, cfg: cfgFor() })
+  assert.ok(Array.isArray(data.gaps), 'поле gaps должно быть массивом')
+  assert.ok(data.gaps.some((gap) => gap.file === 'STATE.md'), 'STATE.md нет — должен быть в пробелах')
+})
+
+await check('overviewTab: в полном проекте пробелов нет', async () => {
+  const dir = makeProject()
+  writeFileSync(join(dir, 'STATE.md'), '# Где мы\n', 'utf8')
+  writeFileSync(join(dir, 'docs/PLAN.md'), '# План\n', 'utf8')
+  writeFileSync(join(dir, 'docs/DECISIONS-PENDING.md'), '# Вопросы\n', 'utf8')
+  writeFileSync(join(dir, 'design/gdd/INDEX.md'), '# Индекс\n', 'utf8')
+
+  const data = await overviewTab({ cwd: dir, cfg: cfgFor() })
+  assert.deepEqual(data.gaps, [])
+})
+
 await check('capabilitiesPolicy: называет живое и требующее перезагрузки', () => {
   const policy = capabilitiesPolicy()
   assert.ok(policy.live.includes('gitPush'))

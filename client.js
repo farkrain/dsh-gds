@@ -44,6 +44,7 @@ window.__ModuleLoader__.load({
       dropped: 'отброшено',
       pending: 'Ждут решения',
       blockers: 'Блокеры',
+      gaps: 'Чего не хватает',
       drift: 'Расхождения',
       noDrift: 'Расхождений нет',
       planUnavailable: 'Данные плана недоступны',
@@ -129,6 +130,7 @@ window.__ModuleLoader__.load({
       dropped: 'dropped',
       pending: 'Awaiting decision',
       blockers: 'Blockers',
+      gaps: 'Missing',
       drift: 'Drift',
       noDrift: 'No drift found',
       planUnavailable: 'Plan data unavailable',
@@ -419,6 +421,27 @@ window.__ModuleLoader__.load({
                     ),
                   ),
             ),
+        // Чего не хватает в проекте. Пустой список — это хорошая новость,
+        // поэтому карточки нет вовсе: пустая карточка «пробелов нет» на
+        // каждом открытии только занимает место.
+        Array.isArray(data.gaps) && data.gaps.length > 0
+          ? card(
+              t.gaps,
+              h(
+                'div',
+                { style: S.list },
+                data.gaps.map((gap) =>
+                  h(
+                    'div',
+                    { key: gap.file, style: S.list },
+                    h('div', null, gap.title),
+                    h('div', { style: S.faint }, gap.file),
+                    h('div', { style: S.muted }, gap.why),
+                  ),
+                ),
+              ),
+            )
+          : null,
       )
     }
 

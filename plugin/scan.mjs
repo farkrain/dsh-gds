@@ -412,3 +412,69 @@ export function proposeDocuments(scan, templates) {
 
   return { proposals, existing, templatesReady: Array.isArray(templates) }
 }
+
+/**
+ * Чего не хватает в проекте — дешёвая проверка, без обхода файлов.
+ *
+ * ПОЧЕМУ НЕ `scanProject`. Обход 22 тысяч файлов на старте каждой сессии —
+ * это секунды ожидания и мегабайты чтения ради списка из пяти строк.
+ * Наличие файлов проверяется одним `existsSync` на каждый: те же ответы,
+ * цена — микрометры.
+ *
+ * Заменяет хук `detect-gaps` из DSGS: тот собирал список «чего не хватает»
+ * для панели состояния. Здесь список идёт на вкладку «Обзор».
+ *
+ * @param dir каталог проекта
+ * @param config конфигурация плагина (пути берутся из неё, а не угадываются)
+ * @returns `[{ file, title, why }]` — только отсутствующее
+ */
+export function detectGaps(dir, config = {}) {
+  const paths = {
+    plan: config?.memory?.plan ?? 'docs/PLAN.md',
+    state: config?.memory?.state ?? 'STATE.md',
+    sprint: config?.sprint?.file ?? 'production/sprint.yaml',
+    pending: config?.sprint?.pendingFile ?? 'docs/DECISIONS-PENDING.md',
+    index: 'design/gdd/INDEX.md',
+  }
+
+  const wanted = [
+    {
+      key: 'state',
+      title: 'STATE.md — где мы сейчас',
+      why: 'Без него новая сессия читает историю, чтобы понять, на чём остановились.',
+    },
+    {
+      key: 'plan',
+      title: 'план крупных задач',
+      why: 'Без него работа идёт одной большой сессией без проверяемых шагов.',
+    },
+    {
+      key: 'sprint',
+      title: 'план спринта',
+      why: 'Без него нечего брать в работу: задачи живут в нём, а не в голове.',
+    },
+    {
+      key: 'index',
+      title: 'индекс документации',
+      why: 'Без него документация читается целиком вместо нужного раздела.',
+    },
+    {
+      key: 'pending',
+      title: 'список отложенных решений',
+      why: 'Без него вопросы, которые не блокируют работу, теряются.',
+    },
+  ]
+
+  const gaps = []
+  for (const item of wanted) {
+    const relative = paths[item.key]
+    if (relative === undefined || relative === '') continue
+    try {
+      if (existsSync(join(dir, relative))) continue
+    } catch {
+      /* путь не проверяется — считаем, что файла нет */
+    }
+    gaps.push({ file: relative, title: item.title, why: item.why })
+  }
+  return gaps
+}

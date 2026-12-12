@@ -513,6 +513,89 @@ export function stateSize(text) {
 }
 
 /**
+ * Достаёт содержимое раздела `## <title>` из markdown-текста.
+ *
+ * Возвращает список непустых строк раздела. Нужен для сводки `STATE.md`:
+ * она берёт готовые разделы, а не заново считает то же из плана и спринта.
+ * Второй расчёт того же — это уже расхождение через неделю.
+ */
+export function sectionLines(text, title) {
+  const lines = String(text ?? '').split(/\r?\n/)
+  const pattern = new RegExp(`^##\\s+${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`)
+  const start = lines.findIndex((line) => pattern.test(line))
+  if (start < 0) return []
+
+  const collected = []
+  const placeholders = ['_не указано_', '_нет_', '_пока ничего не закрыто_', '_все задачи закрыты или план пуст_']
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (/^##\s/.test(line)) break
+    const trimmed = line.trim()
+    if (trimmed === '' || placeholders.includes(trimmed)) continue
+    collected.push(trimmed)
+  }
+  return collected
+}
+
+/**
+ * Короткая сводка `STATE.md` для промта.
+ *
+ * ПОЧЕМУ НЕ ВЕСЬ ФАЙЛ. `STATE.md` — до 4000 символов, то есть ~2000 токенов
+ * на **каждый** запрос. При цели §19 в ~12 000 токенов это шестая часть
+ * бюджета ради страницы, которую агент при нужде прочитает сам. Здесь —
+ * несколько строк о том, где мы и что дальше: ~350 символов.
+ *
+ * Почему из готового файла, а не из плана со спринтом: `STATE.md` уже
+ * собирается из них. Считать то же второй раз — значит получить два ответа,
+ * которые со временем разойдутся.
+ *
+ * @param text содержимое `STATE.md`
+ * @returns строки сводки; пустой массив, если файла нет или он пуст
+ */
+export function briefState(text, options = {}) {
+  const source = String(text ?? '')
+  if (source.trim() === '') return []
+
+  // Снимает маркер списка: `- ждём сервер` → `ждём сервер`. В сводке строка
+  // идёт после подписи через двоеточие, и `Заблокировано: - ждём сервер`
+  // читается как опечатка.
+  const plain = (line) => String(line).replace(/^[-*+]\s+/, '').trim()
+
+  const stage = plain(sectionLines(source, 'Этап')[0] ?? '')
+  const doing = sectionLines(source, 'Что в работе').slice(0, 2).map(plain)
+  const blocked = sectionLines(source, 'Заблокировано').slice(0, 2).map(plain)
+  const next = plain(sectionLines(source, 'Следующий шаг')[0] ?? '')
+
+  // «Ждёт решения»: в разделе первой строкой идёт счётчик
+  // («Открытых вопросов: 2 — см. …»), а вопросы — следующими. Счётчик в
+  // сводку не годится: он говорит, сколько, а не о чём.
+  const pendingLines = sectionLines(source, 'Ждёт решения')
+  const pending = pendingLines
+    .filter((line) => !/^Открытых вопросов:/i.test(line))
+    .slice(0, 1)
+    .map(plain)
+
+  const lines = []
+  if (stage !== '') lines.push(`Этап: ${stage}`)
+  if (doing.length > 0) lines.push(`В работе: ${doing.join('; ')}`)
+  if (next !== '') lines.push(`Следующий шаг: ${next}`)
+  if (pending.length > 0) lines.push(`Ждёт решения: ${pending[0]}`)
+  if (blocked.length > 0) lines.push(`Заблокировано: ${blocked.join('; ')}`)
+
+  // Ограничение по символам, а не по строкам: одна длинная строка стоит
+  // дороже трёх коротких.
+  const maxChars = options.maxChars ?? 600
+  let total = 0
+  const kept = []
+  for (const line of lines) {
+    if (total + line.length > maxChars) break
+    kept.push(line)
+    total += line.length + 1
+  }
+  return kept
+}
+
+/**
  * Читает ручной раздел «Что в работе» из существующего `STATE.md`.
  *
  * Зачем: это **единственный** раздел, который правит человек. Без чтения
