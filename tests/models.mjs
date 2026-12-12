@@ -49,7 +49,7 @@ async function check(label, run) {
   }
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'dsh-era-models-'))
+const tmp = mkdtempSync(join(tmpdir(), 'dsh-gds-models-'))
 const cleanup = () => rmSync(tmp, { recursive: true, force: true })
 
 /** Конфигурация с настроенными ролями. */

@@ -62,7 +62,7 @@ function load(args) {
   const path = join(root, 'production', 'sprint.yaml')
   if (!existsSync(path)) {
     console.error(`Нет плана работ: ${path}`)
-    console.error('Разверните структуру: node tools/era-init.mjs --target <каталог>')
+    console.error('Разверните структуру: node tools/gds-init.mjs --target <каталог>')
     return null
   }
   const read = readRoadmap(path)

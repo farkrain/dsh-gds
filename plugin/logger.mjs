@@ -32,7 +32,7 @@ export function makeLogger(ctx, options = {}) {
   const write = (level) => (message) => {
     try {
       const sink = ctx && ctx.logger ? ctx.logger : null
-      if (sink && typeof sink[level] === 'function') sink[level](`[dsh-era] ${message}`)
+      if (sink && typeof sink[level] === 'function') sink[level](`[dsh-gds] ${message}`)
     } catch {
       /* консоль недоступна — не повод падать */
     }

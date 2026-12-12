@@ -47,7 +47,7 @@ function check(label, run) {
   }
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'dsh-era-memory-'))
+const tmp = mkdtempSync(join(tmpdir(), 'dsh-gds-memory-'))
 const cleanup = () => rmSync(tmp, { recursive: true, force: true })
 
 let counter = 0

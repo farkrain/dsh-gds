@@ -47,7 +47,7 @@ async function check(label, run) {
   }
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'dsh-era-cmd-'))
+const tmp = mkdtempSync(join(tmpdir(), 'dsh-gds-cmd-'))
 const cleanup = () => rmSync(tmp, { recursive: true, force: true })
 
 function tempDir(name) {

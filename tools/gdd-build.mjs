@@ -49,7 +49,7 @@ function main() {
 
   if (!existsSync(docsRoot)) {
     console.error(`Нет каталога документации: ${docsRoot}`)
-    console.error('Разверните структуру: node tools/era-init.mjs --target <каталог>')
+    console.error('Разверните структуру: node tools/gds-init.mjs --target <каталог>')
     return 2
   }
 
@@ -91,7 +91,7 @@ function main() {
     } else {
       // HTML для печати — промежуточный файл: держим его вне проекта,
       // чтобы не засорять репозиторий артефактом сборки.
-      const htmlPath = join(tmpdir(), `era-gdd-print-${process.pid}.html`)
+      const htmlPath = join(tmpdir(), `gds-gdd-print-${process.pid}.html`)
       const pdfPath = join(docsRoot, 'GDD.pdf')
       writeFileSync(htmlPath, renderDocument('GDD', built.text), 'utf8')
 

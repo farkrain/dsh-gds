@@ -44,7 +44,7 @@ async function check(label, run) {
   }
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'dsh-era-godot-'))
+const tmp = mkdtempSync(join(tmpdir(), 'dsh-gds-godot-'))
 const cleanup = () => rmSync(tmp, { recursive: true, force: true })
 
 /** Готовит каталог с минимальным project.godot. */

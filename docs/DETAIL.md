@@ -12,7 +12,7 @@
 | Маска инструментов с учётом частоты | **готово** |
 | Машинные запреты с журналом срабатываний | **готово** |
 | Скиллы на русском | **готово** (2 из 5) |
-| Инициализация проекта | **готово** (скилл `init` + `tools/era-init.mjs`) |
+| Инициализация проекта | **готово** (скилл `init` + `tools/gds-init.mjs`) |
 | Документация: сборка GDD + PDF, проверка расхождений | **готово** |
 | Godot-слой: 7 инструментов, замена `godot-bridge` | **готово** |
 | Спринт, задачи, граф зависимостей, блокеры | **готово** |
@@ -29,7 +29,7 @@
 ## Как включить
 
 Плагин устанавливается как бандл: `plugin_manager` → `install_bundle`, цель —
-каталог этого пакета. После установки строка `dsh-era` появляется в профиле,
+каталог этого пакета. После установки строка `dsh-gds` появляется в профиле,
 а её `config` правится в `cordis.patch.yml` профиля.
 
 При пустом `config` плагин **ничего не меняет** в поведении сессии: все модули
@@ -39,8 +39,8 @@
 Пример минимального включения:
 
 ```yaml
-- id: dsh-era
-  name: dsh-era
+- id: dsh-gds
+  name: dsh-gds
   config:
     prompt:
       enabled: true
@@ -100,7 +100,7 @@ runDetached(desc, session, line) {
 Инициализация нужна ровно в пустой папке и новой сессии — то есть там, где
 команда молчит. Поэтому она сделана скиллом с `user-invocable: true`: скилл
 запускает обычный ход модели, и ответ виден всегда. Детерминированную работу
-делает скрипт `tools/era-init.mjs`, скилл лишь запускает его и пересказывает
+делает скрипт `tools/gds-init.mjs`, скилл лишь запускает его и пересказывает
 результат. Так же устроен штатный `dsgs-init`.
 
 Остальные команды запускаются в сессиях с историей, где карточка видна.
@@ -134,7 +134,7 @@ Win32Error: SetNamedSecurityInfoW failed (Win32 5)
 
 ## Журнал и тесты
 
-`state/plugin.log` лежит в `$DSH_HOME/state/dsh-era/`, вне пакета. Тесты
+`state/plugin.log` лежит в `$DSH_HOME/state/dsh-gds/`, вне пакета. Тесты
 выставляют `DSH_ERA_LOG=off`, поэтому их десятки поддельных активаций не
 попадают в боевой журнал. Однажды я принял эти строки за петлю перезагрузки
 и потратил время на поиск несуществующей проблемы.
@@ -570,10 +570,10 @@ node tools/drift.mjs --json     — машинный вывод
 ### Сканирование
 
 ```
-node tools/era-init.mjs --target . --scan      — только отчёт, ничего не пишет
-node tools/era-init.mjs --target . --check     — что будет создано
-node tools/era-init.mjs --target .             — создать
-node tools/era-init.mjs --target . --from <источник>   — импорт
+node tools/gds-init.mjs --target . --scan      — только отчёт, ничего не пишет
+node tools/gds-init.mjs --target . --check     — что будет создано
+node tools/gds-init.mjs --target .             — создать
+node tools/gds-init.mjs --target . --from <источник>   — импорт
 ```
 
 Отчёт: файлы, каталоги, языки, движок и версия, git и ветка, документы,
@@ -644,7 +644,7 @@ mingw64 и pgdata — 88 000 файлов. Отчёт «файлов: 30001, о�
 | данные | `plugin/dashboard.mjs` | четыре вкладки: собирает, ничего не рисует |
 | живые флаги | `plugin/live.mjs` | переключение без перезапуска, файл в состоянии плагина |
 | частота | `plugin/usage.mjs` | по дням, окно 30 дней, отложенная запись |
-| маршрут | `plugin/page.mjs` | `GET /era/api`, `POST /era/api/toggle`, `POST /era/api/reset` |
+| маршрут | `plugin/page.mjs` | `GET /gds/api`, `POST /gds/api/toggle`, `POST /gds/api/reset` |
 | вид | `client.js` | React в слоте `settings.section` |
 
 Данные приходят с маршрута того же процесса: страница ничего не считает сама,
@@ -662,8 +662,8 @@ mingw64 и pgdata — 88 000 файлов. Отчёт «файлов: 30001, о�
 
 ### Файлы состояния
 
-`$DSH_HOME/state/dsh-era/live.json` — переключённые флаги.
-`$DSH_HOME/state/dsh-era/usage.json` — частота по дням.
+`$DSH_HOME/state/dsh-gds/live.json` — переключённые флаги.
+`$DSH_HOME/state/dsh-gds/usage.json` — частота по дням.
 
 Не в пакете: запись внутри пакета вызывала перезагрузку HMR — это уже
 случалось с журналом.
@@ -721,9 +721,9 @@ mingw64 и pgdata — 88 000 файлов. Отчёт «файлов: 30001, о�
 ```pwsh
 # 1. Скопировать проект в новую папку (любым способом).
 # 2. Посмотреть, что уйдёт в архив:
-node "E:\dsh-era\tools\era-init.mjs" --target . --migrate --check
+node "E:\dsh-gds\tools\gds-init.mjs" --target . --migrate --check
 # 3. Перенести:
-node "E:\dsh-era\tools\era-init.mjs" --target . --migrate
+node "E:\dsh-gds\tools\gds-init.mjs" --target . --migrate
 ```
 
 Что уходит в `.archive/dsgs-ГГГГ-ММ-ДД/`:
@@ -750,7 +750,7 @@ node "E:\dsh-era\tools\era-init.mjs" --target . --migrate
 ### Импорт из другой папки
 
 ```pwsh
-node "E:\dsh-era\tools\era-init.mjs" --target . --from "E:\Era_of_the_Rift"
+node "E:\dsh-gds\tools\gds-init.mjs" --target . --from "E:\Era_of_the_Rift"
 ```
 
 Копирует слиянием, не перезаписывая своё. Не копирует наследство каркаса
@@ -762,21 +762,21 @@ node "E:\dsh-era\tools\era-init.mjs" --target . --from "E:\Era_of_the_Rift"
 ## Откат
 
 ```pwsh
-node "E:\dsh-era\tools\era-rollback.mjs" --check     # что уберётся
-node "E:\dsh-era\tools\era-rollback.mjs" --restore   # убрать
+node "E:\dsh-gds\tools\gds-rollback.mjs" --check     # что уберётся
+node "E:\dsh-gds\tools\gds-rollback.mjs" --restore   # убрать
 ```
 
-Убирает ровно своё: строку `dsh-era` из `dependencies` и из
-`dsh.profile.bundles`, блок `- id: dsh-era` из `cordis.patch.yml`. Чужие
+Убирает ровно своё: строку `dsh-gds` из `dependencies` и из
+`dsh.profile.bundles`, блок `- id: dsh-gds` из `cordis.patch.yml`. Чужие
 настройки остаются — включая добавленные после установки плагина.
 
 Почему точечно, а не «вернуть копию файла»: между установкой и откатом
 профиль меняется, и восстановление старой копии стёрло бы эти правки.
 Подробности и прогон на копии профиля — `docs/ROLLBACK.md`.
 
-Остаётся намеренно: пакет `E:\dsh-era`, журнал `$DSH_HOME/state/dsh-era`,
+Остаётся намеренно: пакет `E:\dsh-gds`, журнал `$DSH_HOME/state/dsh-gds`,
 файлы проекта. Копии профиля до отката кладутся в
-`$DSH_HOME/state/dsh-era/rollback/`.
+`$DSH_HOME/state/dsh-gds/rollback/`.
 
 ## Скиллы (5 из 5)
 
@@ -791,7 +791,7 @@ node "E:\dsh-era\tools\era-rollback.mjs" --restore   # убрать
 ### `dashboard`
 
 ```pwsh
-node "E:\dsh-era\tools\era-dashboard.mjs" --target .
+node "E:\dsh-gds\tools\gds-dashboard.mjs" --target .
 ```
 
 Пишет `production/dashboard.html` — файл, который открывается сам по себе, без
@@ -804,7 +804,7 @@ node "E:\dsh-era\tools\era-dashboard.mjs" --target .
 ### `ui-check`
 
 ```pwsh
-node "E:\dsh-era\tools\era-vision.mjs" --image "docs/screenshots/<файл>.png"
+node "E:\dsh-gds\tools\gds-vision.mjs" --image "docs/screenshots/<файл>.png"
 ```
 
 Разбор идёт локальной моделью `qwen2.5vl:3b` через Ollama — облачные токены
@@ -843,7 +843,7 @@ cp1251, до модели доезжают вопросительные знак
 - Маска инструментов применяется к агентам, созданным после активации плагина.
 - Изменения **кода** плагина действуют после перезапуска DSH; изменения
   `config` применяются на лету.
-- Страница настроек требует `page.enabled: true`. Маршрут `/era/api`
+- Страница настроек требует `page.enabled: true`. Маршрут `/gds/api`
   регистрируется всегда, поэтому при выключенном флаге страница не падает
   с «HTTP 404», а честно пишет, что включить.
 - Тумблеры guards действуют, только если модуль включён целиком

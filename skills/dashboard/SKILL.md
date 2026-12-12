@@ -12,7 +12,7 @@ user-invocable: true
 ## Шаг 1 — собрать
 
 ```
-node "E:\dsh-era\tools\era-dashboard.mjs" --target .
+node "E:\dsh-gds\tools\gds-dashboard.mjs" --target .
 ```
 
 Пишет `production/dashboard.html` и печатает три строки:
@@ -26,7 +26,7 @@ node "E:\dsh-era\tools\era-dashboard.mjs" --target .
 Посмотреть без записи:
 
 ```
-node "E:\dsh-era\tools\era-dashboard.mjs" --target . --check
+node "E:\dsh-gds\tools\gds-dashboard.mjs" --target . --check
 ```
 
 ## Шаг 2 — открыть

@@ -118,7 +118,7 @@ function makeAgentCtx(knownTools) {
 
 // ── базовое ──────────────────────────────────────────────────────────────────
 
-check('имя плагина', () => assert.equal(name, 'dsh-era'))
+check('имя плагина', () => assert.equal(name, 'dsh-gds'))
 
 check('пустой конфиг: ничего не монтируется и нет ошибок', () => {
   const ctx = makeCtx()
@@ -144,7 +144,7 @@ check('мусор вместо конфига не роняет плагин', (
 check('версия попадает в лог активации', () => {
   const ctx = makeCtx()
   apply(ctx, {})
-  assert.ok(ctx.lines.some(([, m]) => m.includes('dsh-era') && /v\d+\.\d+\.\d+/.test(m)))
+  assert.ok(ctx.lines.some(([, m]) => m.includes('dsh-gds') && /v\d+\.\d+\.\d+/.test(m)))
 })
 
 // ── промт ────────────────────────────────────────────────────────────────────
@@ -407,7 +407,7 @@ check('G4: Migrate на era_test проходит', () => {
 
 check('G5: dsgs-init отклоняется', () => {
   const reason = runGuards({ name: 'pwsh', arguments: { command: 'pwsh -File dsgs-init.ps1' } })
-  assert.ok(reason && reason.includes('dsh-era'))
+  assert.ok(reason && reason.includes('dsh-gds'))
 })
 
 check('G6: запись в .archive отклоняется', () => {

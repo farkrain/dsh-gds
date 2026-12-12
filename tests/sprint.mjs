@@ -49,7 +49,7 @@ function check(label, run) {
   }
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'dsh-era-sprint-'))
+const tmp = mkdtempSync(join(tmpdir(), 'dsh-gds-sprint-'))
 const cleanup = () => rmSync(tmp, { recursive: true, force: true })
 
 /** План с двумя эпиками, зависимостями и блокером. */

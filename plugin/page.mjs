@@ -24,7 +24,7 @@ import {
 } from './live.mjs'
 
 /** Префикс маршрутов плагина. */
-export const API_PREFIX = '/era/api'
+export const API_PREFIX = '/gds/api'
 
 /** Коды ответа. */
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' }
@@ -113,7 +113,7 @@ export function makeHandler(options) {
       })
     }
 
-    // GET /era/api — снимок всех вкладок.
+    // GET /gds/api — снимок всех вкладок.
     if (method === 'GET' && (url.pathname === API_PREFIX || url.pathname === `${API_PREFIX}/`)) {
       const live = readLive(livePath)
       const data = await snapshot(ctxFor(), {
@@ -126,7 +126,7 @@ export function makeHandler(options) {
       return json({ ok: true, data })
     }
 
-    // POST /era/api/toggle — переключить один флаг.
+    // POST /gds/api/toggle — переключить один флаг.
     if (method === 'POST' && url.pathname === `${API_PREFIX}/toggle`) {
       let body
       try {
@@ -161,7 +161,7 @@ export function makeHandler(options) {
       return json({ ok: true, key, value, live: true, guards: effectiveGuards(options.cfg(), result.live) })
     }
 
-    // POST /era/api/reset — вернуть всё к конфигурации профиля.
+    // POST /gds/api/reset — вернуть всё к конфигурации профиля.
     if (method === 'POST' && url.pathname === `${API_PREFIX}/reset`) {
       writeLive(livePath, { guards: {}, models: {}, updated: '' })
       return json({ ok: true, guards: effectiveGuards(options.cfg(), { guards: {} }) })

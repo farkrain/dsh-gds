@@ -10,7 +10,7 @@
  * печатает отчёт и завершается с кодом 0 или 1.
  *
  * Запуск:
- *   node tools/era-init.mjs --target <каталог> [--from <каталог-источник>] [--check]
+ *   node tools/gds-init.mjs --target <каталог> [--from <каталог-источник>] [--check]
  *
  *   --target  куда разворачивать (обязателен)
  *   --from    импорт из другого каталога слиянием, без перезаписи
@@ -78,7 +78,7 @@ function parseArgs(argv) {
 function main() {
   const args = parseArgs(process.argv.slice(2))
   if (args.target === '') {
-    console.error('Не указан каталог: node tools/era-init.mjs --target <каталог> [--from <источник>] [--check]')
+    console.error('Не указан каталог: node tools/gds-init.mjs --target <каталог> [--from <источник>] [--check]')
     return 2
   }
 
@@ -142,7 +142,7 @@ function main() {
       console.log('Чего не хватает (на утверждение, ничего не создано):')
       for (const item of proposal.proposals) console.log(`  ${item.file} — ${item.why}`)
       console.log('')
-      console.log('Создать: node tools/era-init.mjs --target <каталог>')
+      console.log('Создать: node tools/gds-init.mjs --target <каталог>')
     }
     return 0
   }

@@ -30,7 +30,7 @@ node tools/sprint.mjs summary
 ```
 
 Показывает числа и следующую задачу. Если плана нет — разверни структуру:
-`node tools/era-init.mjs --target <каталог>`.
+`node tools/gds-init.mjs --target <каталог>`.
 
 ### 2. Проверка графа
 

@@ -42,7 +42,7 @@ async function check(label, run) {
   }
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'dsh-era-docs-'))
+const tmp = mkdtempSync(join(tmpdir(), 'dsh-gds-docs-'))
 const cleanup = () => rmSync(tmp, { recursive: true, force: true })
 
 /** Создаёт каталог документации с заданными фрагментами. */

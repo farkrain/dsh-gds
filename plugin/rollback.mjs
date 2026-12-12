@@ -1,5 +1,5 @@
 /**
- * Откат установки плагина: вернуть профиль в состояние «без dsh-era».
+ * Откат установки плагина: вернуть профиль в состояние «без dsh-gds».
  *
  * ПОЧЕМУ ТОЧЕЧНЫЙ, А НЕ «ВОССТАНОВИТЬ КОПИЮ ФАЙЛА». Соблазн простой: снять
  * копию `package.json` до установки и положить её обратно при откате. Но
@@ -8,16 +8,16 @@
  * всё это: откат одной вещи станет потерей пяти.
  *
  * Поэтому откат трогает ровно своё:
- *   1. строку `dsh-era` в `dependencies` файла `package.json`;
- *   2. строку `dsh-era` в списке `dsh.profile.bundles`;
- *   3. блок `- id: dsh-era` в `cordis.patch.yml` (настройки плагина).
+ *   1. строку `dsh-gds` в `dependencies` файла `package.json`;
+ *   2. строку `dsh-gds` в списке `dsh.profile.bundles`;
+ *   3. блок `- id: dsh-gds` в `cordis.patch.yml` (настройки плагина).
  *
  * Всё остальное остаётся как было, включая правки, сделанные после установки.
  *
  * ЧЕГО ОТКАТ НЕ ДЕЛАЕТ:
- *   • не удаляет сам пакет `E:\dsh-era` — это отдельный git-репозиторий с
+ *   • не удаляет сам пакет `E:\dsh-gds` — это отдельный git-репозиторий с
  *     историей, и решение обратимо, пока пакет на месте;
- *   • не удаляет `$DSH_HOME/state/dsh-era` — там журнал работы, он пригодится
+ *   • не удаляет `$DSH_HOME/state/dsh-gds` — там журнал работы, он пригодится
  *     и после отката;
  *   • не трогает файлы проекта. Рабочая папка проекта к плагину не относится.
  */
@@ -28,11 +28,11 @@ import { join } from 'node:path'
 import { dshHome } from './state.mjs'
 
 /** Имя пакета — единственное место, где оно записано для отката. */
-export const PACKAGE_NAME = 'dsh-era'
+export const PACKAGE_NAME = 'dsh-gds'
 
 /** Каталог снимков профиля перед откатом: рядом с состоянием плагина. */
 export function backupDir(home = dshHome()) {
-  return join(home, 'state', 'dsh-era', 'rollback')
+  return join(home, 'state', 'dsh-gds', 'rollback')
 }
 
 /**
@@ -129,7 +129,7 @@ export function planRollback(dir) {
     plan.problems.push(`cordis.patch.yml не прочитан: ${profile.patchError}`)
   } else {
     const { rows } = splitPatchRows(profile.patchText)
-    // Убираем строки, которые завёл плагин: `dsh-era` и пресет `era`.
+    // Убираем строки, которые завёл плагин: `dsh-gds` и пресет `era`.
     // Пресет объявлен в патче бандла, но строка-переопределение могла быть
     // записана в профиль — тогда она тоже наша.
     for (const row of rows) {
@@ -206,8 +206,8 @@ export function rollbackProfile(dir, options = {}) {
     try {
       const profile = readProfile(dir)
       writeFileSync(plan.packagePath, stripPackageJson(profile.packageText), 'utf8')
-      if (plan.removeDependency) removed.push('package.json: dependencies.dsh-era')
-      if (plan.removeBundle) removed.push('package.json: dsh.profile.bundles[].dsh-era')
+      if (plan.removeDependency) removed.push('package.json: dependencies.dsh-gds')
+      if (plan.removeBundle) removed.push('package.json: dsh.profile.bundles[].dsh-gds')
     } catch (error) {
       return {
         ok: false,
@@ -247,8 +247,8 @@ export function rollbackProfile(dir, options = {}) {
  */
 export function rollbackBoundaries() {
   return [
-    'пакет E:\\dsh-era остаётся: это отдельный репозиторий с историей',
-    'журнал $DSH_HOME/state/dsh-era остаётся: в нём история работы',
+    'пакет E:\\dsh-gds остаётся: это отдельный репозиторий с историей',
+    'журнал $DSH_HOME/state/dsh-gds остаётся: в нём история работы',
     'файлы проекта не трогаются: рабочая папка к плагину не относится',
     'другие плагины профиля остаются, даже добавленные после установки',
   ]

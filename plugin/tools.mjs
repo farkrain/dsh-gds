@@ -241,7 +241,7 @@ export function registerGodotTools(scoped, cfg, log, root) {
       const outPath =
         typeof args.output_path === 'string' && args.output_path !== ''
           ? args.output_path
-          : join(prepared.projectPath, '.dsh-era-screenshot.png')
+          : join(prepared.projectPath, '.dsh-gds-screenshot.png')
       mkdirSync(join(outPath, '..'), { recursive: true })
 
       const response = await sendCommand(port, { cmd: 'screenshot', path: outPath }, 30000)

@@ -104,7 +104,7 @@ export function isGodotProject(dir) {
 export function installAutoload(projectDir, bridgeSource) {
   const projectFile = join(projectDir, 'project.godot')
   const scriptPath = join(projectDir, 'era_bridge.gd')
-  const backupPath = join(projectDir, '.dsh-era-project.godot.bak')
+  const backupPath = join(projectDir, '.dsh-gds-project.godot.bak')
 
   const original = readFileSync(projectFile, 'utf8')
   writeFileSync(scriptPath, readFileSync(bridgeSource, 'utf8'), 'utf8')

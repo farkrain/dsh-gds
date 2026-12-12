@@ -38,7 +38,7 @@ function check(label, run) {
   }
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'dsh-era-drift-'))
+const tmp = mkdtempSync(join(tmpdir(), 'dsh-gds-drift-'))
 const cleanup = () => rmSync(tmp, { recursive: true, force: true })
 
 let counter = 0

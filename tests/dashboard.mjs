@@ -15,8 +15,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { collectDashboard, escapeHtml, renderDashboard } from '../tools/era-dashboard.mjs'
-import { DEFAULT_PROMPT, MAX_IMAGE_BYTES, defaultModel, describeImage } from '../tools/era-vision.mjs'
+import { collectDashboard, escapeHtml, renderDashboard } from '../tools/gds-dashboard.mjs'
+import { DEFAULT_PROMPT, MAX_IMAGE_BYTES, defaultModel, describeImage } from '../tools/gds-vision.mjs'
 
 let failures = 0
 let passed = 0

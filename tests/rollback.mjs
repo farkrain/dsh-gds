@@ -1,5 +1,5 @@
 /**
- * Тесты отката: профиль возвращается в состояние «без dsh-era».
+ * Тесты отката: профиль возвращается в состояние «без dsh-gds».
  *
  * Зачем: это операция, которая **правит файл настроек**, от которого зависит
  * запуск DSH. Ошибка здесь либо ломает профиль, либо молча стирает чужие
@@ -48,8 +48,8 @@ const PATCH_WITH_PLUGIN = `${PATCH_HEADER}- id: ui-theme
   name: "@deepseek-ai/dsh-client-ui-theme"
   config:
     preference: dark
-- id: dsh-era
-  name: dsh-era
+- id: dsh-gds
+  name: dsh-gds
   config:
     prompt:
       enabled: true
@@ -71,12 +71,12 @@ const PACKAGE_WITH_PLUGIN = {
   name: 'dsh-profile-desktop',
   private: true,
   dependencies: {
-    'dsh-era': 'link:E:/dsh-era',
+    'dsh-gds': 'link:E:/dsh-gds',
     'godot-bridge': 'github:Smalldy/godot-bridge#v0.3.0',
   },
   dsh: {
     profile: {
-      bundles: ['@deepseek-ai/dsh-base', 'godot-bridge', 'dsh-era'],
+      bundles: ['@deepseek-ai/dsh-base', 'godot-bridge', 'dsh-gds'],
     },
   },
 }
@@ -96,7 +96,7 @@ function profileWithPlugin() {
 check('splitPatchRows: находит строки по id', () => {
   const { header, rows } = splitPatchRows(PATCH_WITH_PLUGIN)
   assert.ok(header.startsWith('# Your patch layer'), 'шапка с комментариями сохраняется')
-  assert.deepEqual(rows.map((row) => row.id), ['ui-theme', 'dsh-era', 'godot-skill'])
+  assert.deepEqual(rows.map((row) => row.id), ['ui-theme', 'dsh-gds', 'godot-skill'])
 })
 
 check('splitPatchRows: пустой файл даёт пустой список', () => {
@@ -113,13 +113,13 @@ check('joinPatchRows: текст без плагина совпадает с о�
 })
 
 check('joinPatchRows: шапка не теряется при удалении первой строки', () => {
-  const text = `${PATCH_HEADER}- id: dsh-era\n  name: dsh-era\n- id: other\n  disabled: true\n`
+  const text = `${PATCH_HEADER}- id: dsh-gds\n  name: dsh-gds\n- id: other\n  disabled: true\n`
   const { header, rows } = splitPatchRows(text)
   const kept = rows.filter((row) => row.id !== PACKAGE_NAME)
   const result = joinPatchRows(header, kept)
   assert.ok(result.startsWith('# Your patch layer'))
   assert.ok(result.includes('- id: other'))
-  assert.ok(!result.includes('dsh-era'))
+  assert.ok(!result.includes('dsh-gds'))
 })
 
 // ── package.json ─────────────────────────────────────────────────────────────
@@ -166,7 +166,7 @@ check('planRollback: находит всё, что завёл плагин', () 
     const plan = planRollback(dir)
     assert.equal(plan.removeDependency, true)
     assert.equal(plan.removeBundle, true)
-    assert.deepEqual(plan.removePatchIds, ['dsh-era'])
+    assert.deepEqual(plan.removePatchIds, ['dsh-gds'])
     assert.equal(plan.needed, true)
     assert.deepEqual(plan.problems, [])
     assert.ok(plan.keep.includes('godot-bridge'), 'чужое в списке «остаётся»')
@@ -229,7 +229,7 @@ check('rollbackProfile: убирает плагин из обоих файлов
     const data = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
     assert.equal(data.dependencies[PACKAGE_NAME], undefined)
     assert.ok(!data.dsh.profile.bundles.includes(PACKAGE_NAME))
-    assert.ok(!readFileSync(join(dir, 'cordis.patch.yml'), 'utf8').includes('dsh-era'))
+    assert.ok(!readFileSync(join(dir, 'cordis.patch.yml'), 'utf8').includes('dsh-gds'))
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
@@ -262,7 +262,7 @@ check('rollbackProfile: снимает копию до изменения', () =
     // Копия содержит плагин — то есть откат отката возможен.
     const backupPatch = readdirSync(backupDir(home)).find((name) => name.startsWith('cordis.patch.yml'))
     const text = readFileSync(join(backupDir(home), backupPatch), 'utf8')
-    assert.ok(text.includes('- id: dsh-era'))
+    assert.ok(text.includes('- id: dsh-gds'))
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
@@ -321,14 +321,14 @@ check('rollbackProfile: строка preset-era в профиле тоже уб�
   try {
     const dir = profileDir('test', home)
     mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ dependencies: { 'dsh-era': 'link:x' } }, null, 2)}\n`, 'utf8')
+    writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ dependencies: { 'dsh-gds': 'link:x' } }, null, 2)}\n`, 'utf8')
     writeFileSync(
       join(dir, 'cordis.patch.yml'),
-      `${PATCH_HEADER}- id: dsh-era\n  name: dsh-era\n- id: preset-era\n  config:\n    id: era\n- id: other\n  disabled: true\n`,
+      `${PATCH_HEADER}- id: dsh-gds\n  name: dsh-gds\n- id: preset-era\n  config:\n    id: era\n- id: other\n  disabled: true\n`,
       'utf8',
     )
     const plan = planRollback(dir)
-    assert.deepEqual(plan.removePatchIds.sort(), ['dsh-era', 'preset-era'])
+    assert.deepEqual(plan.removePatchIds.sort(), ['dsh-gds', 'preset-era'])
 
     rollbackProfile(dir, { backupDir: backupDir(home) })
     const patch = readFileSync(join(dir, 'cordis.patch.yml'), 'utf8')
@@ -347,7 +347,7 @@ check('границы отката названы явно', () => {
   const lines = rollbackBoundaries()
   assert.ok(lines.length >= 4)
   const text = lines.join(' ')
-  assert.ok(text.includes('E:\\dsh-era'), 'пакет остаётся')
+  assert.ok(text.includes('E:\\dsh-gds'), 'пакет остаётся')
   assert.ok(text.includes('state'), 'журнал остаётся')
   assert.ok(text.includes('проект'), 'файлы проекта не трогаются')
 })

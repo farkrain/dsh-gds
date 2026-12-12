@@ -10,7 +10,7 @@
  * Скрипт отправляет байты сам, и такой ошибки не бывает.
  *
  * Запуск:
- *   node tools/era-vision.mjs --image <файл.png> [--model qwen2.5vl:3b]
+ *   node tools/gds-vision.mjs --image <файл.png> [--model qwen2.5vl:3b]
  *                             [--url http://127.0.0.1:11434] [--json]
  *
  * Модель по умолчанию — из конфигурации плагина (`vision.model`), затем
@@ -176,7 +176,7 @@ export function defaultModel(config) {
 async function main() {
   const args = parseArgs(process.argv.slice(2))
   if (args.image === '') {
-    console.error('Не указан файл: node tools/era-vision.mjs --image <файл.png> [--model ...]')
+    console.error('Не указан файл: node tools/gds-vision.mjs --image <файл.png> [--model ...]')
     return 2
   }
 

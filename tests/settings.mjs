@@ -115,7 +115,7 @@ async function check(label, run) {
   }
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'dsh-era-settings-'))
+const tmp = mkdtempSync(join(tmpdir(), 'dsh-gds-settings-'))
 const cleanup = () => rmSync(tmp, { recursive: true, force: true })
 
 let counter = 0
@@ -1018,7 +1018,7 @@ await check('клиент: файл есть и объявлен в манифе
 await check('клиент: регистрируется в загрузчике модулей', () => {
   const text = readFileSync(join(ROOT, 'client.js'), 'utf8')
   assert.ok(text.includes('__ModuleLoader__'), 'нет регистрации фабрики')
-  assert.ok(text.includes("id: 'dsh-era'"), 'id фабрики должен совпадать с именем пакета')
+  assert.ok(text.includes("id: 'dsh-gds'"), 'id фабрики должен совпадать с именем пакета')
   assert.ok(text.includes('factory(require)'))
 })
 

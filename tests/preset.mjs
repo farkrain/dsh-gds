@@ -75,11 +75,11 @@ check('патч без BOM и без CRLF', () => {
   assert.ok(!patchText.includes('\r\n'), 'CRLF не нужен')
 })
 
-check('строка плагина dsh-era на месте', () => {
+check('строка плагина dsh-gds на месте', () => {
   const insert = patch[0].insert
-  const row = insert.find((item) => item?.id === 'dsh-era')
+  const row = insert.find((item) => item?.id === 'dsh-gds')
   assert.ok(row !== undefined)
-  assert.equal(row.name, 'dsh-era')
+  assert.equal(row.name, 'dsh-gds')
 })
 
 // ── пресет: идентичность ─────────────────────────────────────────────────────

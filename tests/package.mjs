@@ -70,7 +70,7 @@ check('все файлы заканчиваются переводом стро�
 
 check('package.json читается и содержит нужные поля', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
-  assert.equal(pkg.name, 'dsh-era')
+  assert.equal(pkg.name, 'dsh-gds')
   assert.match(pkg.version, /^\d+\.\d+\.\d+$/)
   assert.equal(pkg.type, 'module')
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
@@ -82,13 +82,13 @@ check('package.json читается и содержит нужные поля',
 
 check('скилл init ссылается на существующий скрипт', () => {
   const skill = readFileSync(join(ROOT, 'skills/init/SKILL.md'), 'utf8')
-  const match = skill.match(/(E:\\dsh-era\\tools\\[\w.-]+\.mjs)/)
+  const match = skill.match(/(E:\\dsh-gds\\tools\\[\w.-]+\.mjs)/)
   assert.ok(match !== null, 'в скилле нет пути к скрипту')
-  assert.ok(match[1].endsWith('era-init.mjs'), `неожиданный скрипт: ${match[1]}`)
+  assert.ok(match[1].endsWith('gds-init.mjs'), `неожиданный скрипт: ${match[1]}`)
 })
 
 check('скрипт инициализации лежит там, где его ждёт скилл', () => {
-  const script = join(ROOT, 'tools/era-init.mjs')
+  const script = join(ROOT, 'tools/gds-init.mjs')
   assert.ok(statSync(script).size > 1000, 'скрипт подозрительно мал')
   const text = readFileSync(script, 'utf8')
   assert.ok(text.includes('--target'), 'скрипт не принимает --target')
@@ -124,7 +124,7 @@ check('каждый скилл ссылается только на сущест
   for (const entry of readdirSync(join(ROOT, 'skills'), { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
     const text = readFileSync(join(ROOT, 'skills', entry.name, 'SKILL.md'), 'utf8')
-    for (const match of text.matchAll(/E:\\dsh-era\\(tools\\[\w.-]+\.mjs)/g)) {
+    for (const match of text.matchAll(/E:\\dsh-gds\\(tools\\[\w.-]+\.mjs)/g)) {
       const relative = match[1].replace(/\\/g, '/')
       assert.ok(existsSync(join(ROOT, relative)), `${entry.name} ссылается на ${relative}, которого нет`)
     }
@@ -183,10 +183,10 @@ check('иконка существует и является SVG', () => {
   assert.ok(icon.includes('<svg'))
 })
 
-check('патч профиля описывает одну строку dsh-era', () => {
+check('патч профиля описывает одну строку dsh-gds', () => {
   const patch = readFileSync(join(ROOT, 'cordis.patch.yml'), 'utf8')
-  assert.ok(patch.includes('id: dsh-era'))
-  assert.ok(patch.includes('name: dsh-era'))
+  assert.ok(patch.includes('id: dsh-gds'))
+  assert.ok(patch.includes('name: dsh-gds'))
 })
 
 check('ядро правил не пусто и укладывается в лимит', () => {

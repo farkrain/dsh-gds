@@ -1,9 +1,9 @@
 /**
- * Откат установки плагина: профиль возвращается в состояние «без dsh-era».
+ * Откат установки плагина: профиль возвращается в состояние «без dsh-gds».
  *
  * Запуск:
- *   node tools/era-rollback.mjs --check [--profile <имя>] [--home <каталог>]
- *   node tools/era-rollback.mjs --restore [--profile <имя>] [--home <каталог>]
+ *   node tools/gds-rollback.mjs --check [--profile <имя>] [--home <каталог>]
+ *   node tools/gds-rollback.mjs --restore [--profile <имя>] [--home <каталог>]
  *
  *   --check     показать, что будет убрано, ничего не записывая
  *   --restore   выполнить откат
@@ -87,8 +87,8 @@ function main() {
 
   console.log('')
   console.log('Будет убрано:')
-  if (plan.removeDependency) console.log('  - package.json: dependencies.dsh-era')
-  if (plan.removeBundle) console.log('  - package.json: dsh.profile.bundles[]: dsh-era')
+  if (plan.removeDependency) console.log('  - package.json: dependencies.dsh-gds')
+  if (plan.removeBundle) console.log('  - package.json: dsh.profile.bundles[]: dsh-gds')
   for (const id of plan.removePatchIds) console.log(`  - cordis.patch.yml: - id: ${id}`)
 
   console.log('')

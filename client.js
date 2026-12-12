@@ -1,5 +1,5 @@
 /**
- * Клиентская часть страницы настроек dsh-era.
+ * Клиентская часть страницы настроек dsh-gds.
  *
  * Формат — как у всех клиентских бандлов DSH: фабрика, зарегистрированная в
  * `window.__ModuleLoader__`. React берётся из таблицы модулей браузера, второй
@@ -11,18 +11,18 @@
  *   • не писать в DOM вне своего компонента;
  *   • регистрация внутри `apply`, уборка через `ctx.effect`.
  *
- * Данные приходят с маршрута `/era/api` того же процесса: страница ничего не
+ * Данные приходят с маршрута `/gds/api` того же процесса: страница ничего не
  * считает сама, иначе числа разошлись бы с `/sprint` и `/drift`.
  */
 
 window.__ModuleLoader__.load({
-  id: 'dsh-era',
+  id: 'dsh-gds',
   factory(require) {
     const React = require('react')
     const h = React.createElement
 
-    const NS = 'dsh-era'
-    const API = '/era/api'
+    const NS = 'dsh-gds'
+    const API = '/gds/api'
 
     /** Локальные подписи. */
     const RU = {
@@ -947,7 +947,7 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         ctx.effect(
           () => ctx.locale.register(NS, { ru: RU, en }),
-          'dsh-era: подписи страницы',
+          'dsh-gds: подписи страницы',
         )
 
         // Подписи читаются из словаря на каждый рендер: при смене языка
@@ -995,7 +995,7 @@ window.__ModuleLoader__.load({
                 },
               ),
             ),
-          'dsh-era: страница настроек',
+          'dsh-gds: страница настроек',
         )
 
         // Иконка раздела: без неё оболочка рисует шестерёнку по умолчанию,
@@ -1032,7 +1032,7 @@ window.__ModuleLoader__.load({
                 },
               ),
             ),
-          'dsh-era: иконка раздела',
+          'dsh-gds: иконка раздела',
         )
       },
     }

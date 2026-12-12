@@ -19,7 +19,7 @@ import { planSkeleton } from '../plugin/commands.mjs'
 import { buildGuards, invokesDsgsInit } from '../plugin/guards.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const SCRIPT = join(ROOT, 'tools', 'era-init.mjs')
+const SCRIPT = join(ROOT, 'tools', 'gds-init.mjs')
 
 let failures = 0
 let passed = 0
@@ -34,7 +34,7 @@ function check(label, run) {
   }
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'dsh-era-init-'))
+const tmp = mkdtempSync(join(tmpdir(), 'dsh-gds-init-'))
 const cleanup = () => rmSync(tmp, { recursive: true, force: true })
 
 function tempDir(name) {

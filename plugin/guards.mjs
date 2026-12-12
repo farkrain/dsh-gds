@@ -209,7 +209,7 @@ export function buildGuards(cfg, isOn) {
       if (!command) return undefined
       if (!invokesDsgsInit(command)) return undefined
       return (
-        'DSGS заменён плагином dsh-era. Повторная инициализация вернёт удалённые ' +
+        'DSGS заменён плагином dsh-gds. Повторная инициализация вернёт удалённые ' +
         'файлы и создаст второй источник правил. Если нужно намеренно — подтвердите у владельца.'
       )
     })

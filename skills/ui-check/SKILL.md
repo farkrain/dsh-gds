@@ -32,7 +32,7 @@ godot_screenshot(output_path: "docs/screenshots/ГГГГ-ММ-ДД_<экран>_
 ## Шаг 3 — разбор локальной моделью
 
 ```
-node "E:\dsh-era\tools\era-vision.mjs" --image "docs/screenshots/<файл>.png"
+node "E:\dsh-gds\tools\gds-vision.mjs" --image "docs/screenshots/<файл>.png"
 ```
 
 Скрипт печатает ответ модели. Модель по умолчанию — `qwen2.5vl:3b`, адрес

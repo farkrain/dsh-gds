@@ -13,7 +13,7 @@
  * вторую правду о проекте.
  *
  * Запуск:
- *   node tools/era-dashboard.mjs --target <каталог> [--out <файл>]
+ *   node tools/gds-dashboard.mjs --target <каталог> [--out <файл>]
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -201,7 +201,7 @@ function parseArgs(argv) {
 async function main() {
   const args = parseArgs(process.argv.slice(2))
   if (args.target === '') {
-    console.error('Не указан каталог: node tools/era-dashboard.mjs --target <каталог> [--out <файл>]')
+    console.error('Не указан каталог: node tools/gds-dashboard.mjs --target <каталог> [--out <файл>]')
     return 2
   }
 

@@ -8,7 +8,7 @@
  * активаций в одну миллисекунду, причём при перезагрузке конфигурация
  * приходила пустой, и модули молча выключались.
  *
- * Поэтому состояние живёт в `$DSH_HOME/state/dsh-era/`, вне пакета:
+ * Поэтому состояние живёт в `$DSH_HOME/state/dsh-gds/`, вне пакета:
  * HMR его не видит, конфигурация применяется штатно.
  */
 
@@ -16,10 +16,10 @@ import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-/** Корень состояния: `$DSH_HOME/state/dsh-era`. */
+/** Корень состояния: `$DSH_HOME/state/dsh-gds`. */
 export function stateDir() {
   const home = process.env.DSH_HOME || join(homedir(), '.dsh')
-  return join(home, 'state', 'dsh-era')
+  return join(home, 'state', 'dsh-gds')
 }
 
 /** Путь к файлу состояния с созданием каталога. */

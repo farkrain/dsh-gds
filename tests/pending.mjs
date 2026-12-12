@@ -41,7 +41,7 @@ function check(label, run) {
   }
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'dsh-era-pending-'))
+const tmp = mkdtempSync(join(tmpdir(), 'dsh-gds-pending-'))
 const cleanup = () => rmSync(tmp, { recursive: true, force: true })
 
 let counter = 0

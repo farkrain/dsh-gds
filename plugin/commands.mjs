@@ -594,7 +594,7 @@ export function runWithChildProcess(argv, cwd, timeoutMs = 600000) {
  * Инициализация нужна именно в пустой папке и новой сессии, то есть ровно там,
  * где команда молчит. Поэтому она сделана скиллом `init` (user-invocable):
  * скилл запускает обычный ход модели, и ответ виден всегда. Скрипт
- * `tools/era-init.mjs` делает ту же детерминированную работу. Так же устроен
+ * `tools/gds-init.mjs` делает ту же детерминированную работу. Так же устроен
  * штатный dsgs-init.
  *
  * Остальные команды запускаются в сессиях с историей, где карточка видна.
@@ -638,7 +638,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
         if (!existsSync(docsRoot)) {
           return failure(
             `Нет каталога документации: ${docsRoot}\n` +
-              'Разверните структуру: скилл init или node tools/era-init.mjs --target <каталог>',
+              'Разверните структуру: скилл init или node tools/gds-init.mjs --target <каталог>',
           )
         }
 
@@ -691,7 +691,7 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
           return result(lines.join('\n'))
         }
 
-        const htmlPath = join(tmpdir(), `era-gdd-print-${process.pid}.html`)
+        const htmlPath = join(tmpdir(), `gds-gdd-print-${process.pid}.html`)
         const pdfPath = join(dirname(outPath), 'GDD.pdf')
         writeFileSync(htmlPath, renderDocument('GDD', built.text), 'utf8')
 

@@ -1,11 +1,12 @@
 /**
- * dsh-era — рабочая среда проекта для DeepSeek Harness.
+ * dsh-gds — рабочая среда проекта для DeepSeek Harness.
  * ======================================================
  * Один Host-плагин, который заменяет DSGS и godot-bridge:
  * правила проекта в системном промте, маска инструментов, guards,
  * команды, свой Godot-слой, документация, спринт, асинхронный режим.
  *
- * ТЗ: docs/SPEC-dsh-era-plugin.md (v3, 2026-12-11).
+ * ТЗ: `docs/SPEC-dsh-era-plugin.md` в проекте-заказчике (v3, 2026-12-11).
+ * Файл лежит не в этом репозитории, а в рабочей папке проекта.
  * API DSH: docs/NOTES.md — типы проверены по исходникам 0.2.2-rc.3.
  *
  * Модули:
@@ -20,7 +21,7 @@
  *   godot.mjs    запуск движка, транспорт JSON поверх TCP, автолоад
  *   tools.mjs    семь Godot-инструментов
  *
- * Инициализация проекта — скилл `init` + tools/era-init.mjs: host-команда
+ * Инициализация проекта — скилл `init` + tools/gds-init.mjs: host-команда
  * не видна в пустой сессии, а инициализация нужна именно там.
  *
  * Принципы:
@@ -78,7 +79,7 @@ import { cleanupGodot, registerGodotTools } from './tools.mjs'
 import { makeCounter } from './usage.mjs'
 import { parseYaml } from './yaml.mjs'
 
-export const name = 'dsh-era'
+export const name = 'dsh-gds'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
 const VERSION = '0.20.0'
@@ -553,7 +554,7 @@ export function apply(ctx, config) {
         },
         log,
       )
-      if (dispose !== null) ctx.effect(() => dispose, 'dsh-era: маршрут страницы')
+      if (dispose !== null) ctx.effect(() => dispose, 'dsh-gds: маршрут страницы')
     })
   })
 

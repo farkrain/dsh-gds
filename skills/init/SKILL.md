@@ -9,7 +9,7 @@ user-invocable: true
 Работа выполняется скриптом плагина, не вручную: он идемпотентен и никогда не
 перезаписывает существующие файлы.
 
-- скрипт: `E:\dsh-era\tools\era-init.mjs`
+- скрипт: `E:\dsh-gds\tools\gds-init.mjs`
 - запуск: `node <скрипт> --target <каталог>`
 
 ## Три ветки
@@ -25,7 +25,7 @@ user-invocable: true
 1. **Осмотреться** — сканирование, ничего не пишет:
 
    ```
-   node "E:\dsh-era\tools\era-init.mjs" --target . --scan
+   node "E:\dsh-gds\tools\gds-init.mjs" --target . --scan
    ```
 
    Показывает: сколько файлов, какие языки, движок и его версия, git и ветка,
@@ -34,7 +34,7 @@ user-invocable: true
 2. **Пробный прогон** — тоже ничего не пишет:
 
    ```
-   node "E:\dsh-era\tools\era-init.mjs" --target . --check
+   node "E:\dsh-gds\tools\gds-init.mjs" --target . --check
    ```
 
 3. **Пересказать пользователю по-русски**: что за папка, сколько файлов
@@ -44,7 +44,7 @@ user-invocable: true
 4. **Выполнить** (фраза «инициализируй проект» и есть разрешение):
 
    ```
-   node "E:\dsh-era\tools\era-init.mjs" --target .
+   node "E:\dsh-gds\tools\gds-init.mjs" --target .
    ```
 
 5. **Отчитаться**: что создано, что не тронуто, что делать дальше
@@ -53,8 +53,8 @@ user-invocable: true
 ## Импорт из другой папки
 
 ```
-node "E:\dsh-era\tools\era-init.mjs" --target . --from "E:\СтарыйПроект" --scan
-node "E:\dsh-era\tools\era-init.mjs" --target . --from "E:\СтарыйПроект"
+node "E:\dsh-gds\tools\gds-init.mjs" --target . --from "E:\СтарыйПроект" --scan
+node "E:\dsh-gds\tools\gds-init.mjs" --target . --from "E:\СтарыйПроект"
 ```
 
 Импорт **сначала печатает отчёт о источнике**, потом копирует: после
@@ -70,8 +70,8 @@ node "E:\dsh-era\tools\era-init.mjs" --target . --from "E:\СтарыйПрое�
 ## Переезд: убрать наследство прежнего каркаса
 
 ```
-node "E:\dsh-era\tools\era-init.mjs" --target . --migrate --check
-node "E:\dsh-era\tools\era-init.mjs" --target . --migrate
+node "E:\dsh-gds\tools\gds-init.mjs" --target . --migrate --check
+node "E:\dsh-gds\tools\gds-init.mjs" --target . --migrate
 ```
 
 Переносит в `.archive/dsgs-ГГГГ-ММ-ДД/`: `.dsh/`, `.claude/`, `CLAUDE.md`,
