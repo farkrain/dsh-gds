@@ -111,7 +111,15 @@ export function changedFiles(raw) {
 }
 
 export function parseArgs(argv) {
-  const out = { repo: '', branch: 'master', cwd: process.cwd(), check: false, tag: '', message: '' }
+  const out = {
+    repo: '',
+    branch: 'master',
+    cwd: process.cwd(),
+    check: false,
+    tag: '',
+    message: '',
+    commit: '',
+  }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     const next = () => {
@@ -126,6 +134,10 @@ export function parseArgs(argv) {
     else if (arg === '--tag') out.tag = next()
     else if (arg.startsWith('--tag=')) out.tag = arg.slice(6)
     else if (arg === '--message') out.message = next()
+    // Коммит для тега: нужен, когда тег ставится не на вершину, а на старый
+    // релиз — например, чтобы превратить простую ссылку в аннотированную.
+    else if (arg === '--commit') out.commit = next()
+    else if (arg.startsWith('--commit=')) out.commit = arg.slice(9)
     else if (arg === '--check') out.check = true
   }
   return out
@@ -184,10 +196,16 @@ async function main() {
   // Аннотированный тег — отдельное действие: он ставится на уже
   // опубликованный коммит.
   if (args.tag !== '') {
+    // По умолчанию — вершина ветки; `--commit` позволяет поставить тег на
+    // старый релиз, не переписывая историю.
+    const target = args.commit !== '' ? git(cwd, ['rev-parse', args.commit]) : head
+
     const existing = (() => {
       try {
         return api(gh, `repos/${repo}/git/ref/tags/${args.tag}`)
       } catch {
+        // 404 — тега ещё нет. `gh` пишет ошибку в stderr, поэтому шум в
+        // логе здесь ожидаем и не означает сбой.
         return null
       }
     })()
@@ -196,7 +214,7 @@ async function main() {
     // виден на GitHub с описанием; простая ссылка описания не имеет.
     const tagObject = api(gh, `repos/${repo}/git/tags`, {
       method: 'POST',
-      body: { tag: args.tag, message: message, object: head, type: 'commit' },
+      body: { tag: args.tag, message: message, object: target, type: 'commit' },
     })
 
     if (existing === null) {
@@ -204,13 +222,13 @@ async function main() {
         method: 'POST',
         body: { ref: `refs/tags/${args.tag}`, sha: tagObject.sha },
       })
-      console.log(`тег создан: ${args.tag} (аннотированный)`)
+      console.log(`тег создан: ${args.tag} (аннотированный) → ${target.slice(0, 7)}`)
     } else {
       api(gh, `repos/${repo}/git/refs/tags/${args.tag}`, {
         method: 'PATCH',
         body: { sha: tagObject.sha, force: true },
       })
-      console.log(`тег обновлён: ${args.tag} (аннотированный)`)
+      console.log(`тег обновлён: ${args.tag} (аннотированный) → ${target.slice(0, 7)}`)
     }
     return 0
   }

@@ -56,6 +56,21 @@ check('parseArgs: --message для тега', () => {
   assert.equal(args.message, 'описание')
 })
 
+check('parseArgs: --commit для тега на старый релиз', () => {
+  // Без этого тег всегда ставился бы на вершину, и превратить простую
+  // ссылку в аннотированную у прежнего релиза было бы нельзя.
+  const args = parseArgs(['--repo', 'a/b', '--tag', 'v0.20.0', '--commit', '5c423f5'])
+  assert.equal(args.commit, '5c423f5')
+})
+
+check('parseArgs: --commit=форма', () => {
+  assert.equal(parseArgs(['--repo=a/b', '--commit=abc123']).commit, 'abc123')
+})
+
+check('parseArgs: без --commit поле пустое', () => {
+  assert.equal(parseArgs(['--repo', 'a/b']).commit, '')
+})
+
 check('parseArgs: без аргументов репозиторий пуст', () => {
   // Пустой репозиторий — повод завершиться с кодом 2, а не угадывать.
   assert.equal(parseArgs([]).repo, '')
