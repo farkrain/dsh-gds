@@ -49,6 +49,10 @@ import {
   writeState,
 } from './memory.mjs'
 import { checkDrift, driftReport, readAllJournals, readIndexText } from './drift.mjs'
+import { readLive, toggleGuard, toggleLocalFirst, writeLive, GUARD_TITLES, LIVE_GUARDS } from './live.mjs'
+import { TABS, TAB_TITLES, overviewTab, rulesTab, modelsTab, capabilitiesTab } from './dashboard.mjs'
+import { readDenialJournal } from './page.mjs'
+import { stateFile } from './state.mjs'
 import {
   ROLE_TITLES,
   describeRoles,
@@ -965,6 +969,140 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
         return result(lines.join('\n'))
       } catch (error) {
         return failure(`models не выполнен: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    },
+  })
+
+  /** `/settings` — то же, что страница настроек, но текстом. */
+  commands.register({
+    name: 'settings',
+    description:
+      'Настройки: обзор, возможности, правила, модели; rules «ключ» on|off — переключить правило на ходу',
+    handler: async (invocation) => {
+      try {
+        const args = parseArgs(invocation.rawInput)
+        const cwd = resolveCwd(invocation)
+        if (cwd === null) return failure(NO_CWD)
+
+        const livePath = stateFile('live.json')
+        const words = args.words
+        const tab = (words[0] ?? 'overview').toLowerCase()
+
+        // Переключение правила: `rules gitPush off`.
+        if (tab === 'rules' && words.length >= 3) {
+          const key = words[1]
+          const value = words[2].toLowerCase()
+          if (value !== 'on' && value !== 'off') {
+            return failure(`нужно on или off, получено: ${value}`)
+          }
+          const live = readLive(livePath)
+          // Не `result`: это имя занято вспомогательной функцией ответа.
+          const changed = toggleGuard(live, key, value === 'on')
+          if (!changed.ok) {
+            return failure(`${changed.reason}\nДоступно: ${LIVE_GUARDS.join(', ')}`)
+          }
+          writeLive(livePath, changed.live)
+          const title = GUARD_TITLES[key]?.title ?? key
+          return result(
+            `Правило «${title}» ${value === 'on' ? 'включено' : 'выключено'}. Действует сразу, без перезагрузки.`,
+          )
+        }
+
+        if (tab === 'local') {
+          const value = (words[1] ?? '').toLowerCase()
+          if (value !== 'on' && value !== 'off') {
+            return failure('нужно /settings local on или /settings local off')
+          }
+          const live = readLive(livePath)
+          const changed = toggleLocalFirst(live, value === 'on')
+          if (!changed.ok) return failure(changed.reason)
+          writeLive(livePath, changed.live)
+          return result(
+            `Маршрут по умолчанию: ${value === 'on' ? 'локальная' : 'облачная'}. Действует сразу.`,
+          )
+        }
+
+        if (tab === 'overview') {
+          const data = overviewTab({ cwd, cfg })
+          const lines = []
+          if (data.problems.length > 0) {
+            lines.push('План работ не прочитан:', ...data.problems.map((item) => `  ${item}`))
+            return result(lines.join('\n'))
+          }
+          lines.push(`Этап: ${data.stage === '' ? 'не указан' : data.stage}`)
+          if (data.sprint !== null) {
+            lines.push(
+              `Задачи: ${data.sprint.tasks}, готово ${data.sprint.done} (${data.sprint.percent}%), ` +
+                `в работе ${data.sprint.doing}, к работе ${data.sprint.todo}`,
+            )
+            if (data.sprint.next !== null) {
+              lines.push(`Следующая: ${data.sprint.next.id} ${data.sprint.next.title}`)
+            }
+          }
+          if (data.pending.length > 0) {
+            lines.push('', `Ждут решения: ${data.pending.length}`)
+            for (const item of data.pending) lines.push(`  ${item.id} ${item.question}`)
+          }
+          if (data.blockers.length > 0) {
+            lines.push('', `Блокеры: ${data.blockers.length}`)
+            for (const item of data.blockers) lines.push(`  ${item.id} ${item.title}`)
+          }
+          if (data.drift !== null) {
+            lines.push(
+              '',
+              data.drift.ok
+                ? 'Расхождений нет.'
+                : `Расхождений: ошибок ${data.drift.errors}, предупреждений ${data.drift.warnings}`,
+            )
+          }
+          return result(lines.join('\n'))
+        }
+
+        if (tab === 'rules') {
+          const live = readLive(livePath)
+          const data = rulesTab({ cwd, cfg }, live, readDenialJournal(stateFile('guard-denials.json')))
+          const lines = ['Правила (действуют сразу):']
+          for (const row of data.guards) {
+            lines.push(`  [${row.enabled ? 'x' : ' '}] ${row.key} — ${row.title}`)
+            if (row.what !== '') lines.push(`        ${row.what}`)
+          }
+          if (data.denials.length > 0) {
+            lines.push('', `Отказов в журнале: ${data.denials.length} (последние сверху)`)
+            for (const entry of data.denials.slice(0, 5)) {
+              lines.push(`  ${entry.at ?? ''} ${entry.tool ?? ''}: ${String(entry.reason ?? '').slice(0, 60)}`)
+            }
+          }
+          lines.push('', 'Переключить: /settings rules <ключ> on|off')
+          return result(lines.join('\n'))
+        }
+
+        if (tab === 'models') {
+          const live = readLive(livePath)
+          const data = modelsTab({ cwd, cfg }, live, undefined)
+          const lines = ['Роли:']
+          for (const row of data.roles) {
+            const where = row.local ? 'локальная' : 'облачная'
+            const same = row.sameAsExecutor ? ' (как исполнитель)' : ''
+            lines.push(`  ${row.title}: ${row.model} — ${where}${same}`)
+          }
+          lines.push('', `Локальная первая: ${data.localFirst ? 'да' : 'нет'}`)
+          return result(lines.join('\n'))
+        }
+
+        if (tab === 'capabilities') {
+          const data = capabilitiesTab({ cwd, cfg }, { tools: {}, skills: {}, plugins: [] })
+          const lines = [`Окно: ${data.windowDays} дней`]
+          lines.push(`Инструментов: ${data.tools.length}, скиллов: ${data.skills.length}`)
+          if (data.unused.length > 0) {
+            lines.push('', `Не использовались: ${data.unused.join(', ')}`)
+          }
+          lines.push('', 'Частота копится при работе; подробности — на странице настроек.')
+          return result(lines.join('\n'))
+        }
+
+        return failure(`Вкладки: ${TABS.map((key) => `${key} (${TAB_TITLES[key]})`).join(', ')}`)
+      } catch (error) {
+        return failure(`settings не выполнен: ${error instanceof Error ? error.message : String(error)}`)
       }
     },
   })

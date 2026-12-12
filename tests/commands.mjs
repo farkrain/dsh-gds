@@ -290,7 +290,7 @@ await check('без каталога сессии команда отказыв�
   }
 })
 
-await check('registerCommands: регистрирует девять команд (init — скилл, а не команда)', () => {
+await check('registerCommands: регистрирует десять команд (init — скилл, а не команда)', () => {
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   const names = scoped.registered.map((c) => c.name).sort()
@@ -302,6 +302,7 @@ await check('registerCommands: регистрирует девять коман�
     'models',
     'pending',
     'session-close',
+    'settings',
     'sprint',
     'state',
   ])

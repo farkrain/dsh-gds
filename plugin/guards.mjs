@@ -123,13 +123,30 @@ export function isAbsolutePath(value) {
  * Собирает включённые запреты. Каждый — чистая функция
  * (execution) => reason | undefined, чтобы её можно было проверить тестом
  * без поднятия всего плагина.
+ *
+ * `isOn` — необязательный источник живых флагов. Если он передан, каждый
+ * guard спрашивает его при вызове, а не при сборке. Без этого тумблер на
+ * странице настроек менял бы `cfg`, но не поведение: guard уже собран, и
+ * флаг в нём застыл. Это ровно тот случай, когда «тумблер не работает»
+ * выглядит как ошибка интерфейса, а на деле ошибка в том, где читается флаг.
+ *
+ * По умолчанию `isOn` берёт значения из `cfg` — прежнее поведение сохраняется.
  */
-export function buildGuards(cfg) {
+export function buildGuards(cfg, isOn) {
   const g = cfg.guards
   const guards = []
+  const on = (key) => (typeof isOn === 'function' ? isOn(key) === true : g[key] === true)
 
-  if (g.godotInShell) {
+  // С живыми флагами все guard-функции регистрируются всегда, а решают при
+  // вызове. Иначе включение тумблера после активации не сработало бы: guard
+  // с выключенным флагом просто не попал бы в список, и включить его было бы
+  // нечем — до следующей перезагрузки плагина.
+  const live = typeof isOn === 'function'
+  const active = (key) => (live ? true : g[key] === true)
+
+  if (active('godotInShell')) {
     guards.push((exec) => {
+      if (!on('godotInShell')) return undefined
       if (!/^(pwsh|bash)$/.test(exec.name)) return undefined
       const command = shellCommand(exec.arguments)
       if (!command) return undefined
@@ -142,8 +159,9 @@ export function buildGuards(cfg) {
     })
   }
 
-  if (g.relativeGodotPath) {
+  if (active('relativeGodotPath')) {
     guards.push((exec) => {
+      if (!on('relativeGodotPath')) return undefined
       if (!exec.name.startsWith('godot_')) return undefined
       const path = argString(exec.arguments, 'project_path')
       if (path === '' || isAbsolutePath(path)) return undefined
@@ -154,8 +172,9 @@ export function buildGuards(cfg) {
     })
   }
 
-  if (g.gitPush) {
+  if (active('gitPush')) {
     guards.push((exec) => {
+      if (!on('gitPush')) return undefined
       if (!/^(pwsh|bash)$/.test(exec.name)) return undefined
       const command = shellCommand(exec.arguments)
       if (!command) return undefined
@@ -167,8 +186,9 @@ export function buildGuards(cfg) {
     })
   }
 
-  if (g.migrateAlpha) {
+  if (active('migrateAlpha')) {
     guards.push((exec) => {
+      if (!on('migrateAlpha')) return undefined
       if (!/^(pwsh|bash)$/.test(exec.name)) return undefined
       const command = shellCommand(exec.arguments)
       if (!command) return undefined
@@ -181,8 +201,9 @@ export function buildGuards(cfg) {
     })
   }
 
-  if (g.dsgsInit) {
+  if (active('dsgsInit')) {
     guards.push((exec) => {
+      if (!on('dsgsInit')) return undefined
       if (!/^(pwsh|bash)$/.test(exec.name)) return undefined
       const command = shellCommand(exec.arguments)
       if (!command) return undefined
@@ -194,8 +215,9 @@ export function buildGuards(cfg) {
     })
   }
 
-  if (g.archiveWrite) {
+  if (active('archiveWrite')) {
     guards.push((exec) => {
+      if (!on('archiveWrite')) return undefined
       if (!/^(write|edit)$/.test(exec.name)) return undefined
       const path = argString(exec.arguments, 'file_path')
       if (!/[\\/]\.archive[\\/]/i.test(path) && !/[\\/]\.archive$/i.test(path)) return undefined
@@ -203,8 +225,9 @@ export function buildGuards(cfg) {
     })
   }
 
-  if (g.codeWithoutPlan) {
+  if (active('codeWithoutPlan')) {
     guards.push((exec) => {
+      if (!on('codeWithoutPlan')) return undefined
       if (!/^(write|edit)$/.test(exec.name)) return undefined
       const path = argString(exec.arguments, 'file_path')
       if (!/([\\/](src|server|proto)[\\/])/i.test(path)) return undefined

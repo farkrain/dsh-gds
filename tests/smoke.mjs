@@ -70,12 +70,17 @@ function makeCtx() {
       factory(scope)
     },
     on(event, handler, options) {
-      handlers.set(event, handler)
+      // На одно событие может быть несколько слушателей: маска инструментов и
+      // запоминание каталога сессии обе подписаны на agent/created. Один
+      // обработчик на событие второй бы затирал — и тест «проверял» бы не то.
+      const list = handlers.get(event) ?? []
+      list.push(handler)
+      handlers.set(event, list)
       optionsByEvent.set(event, options)
     },
     emit(event, payload) {
-      const handler = handlers.get(event)
-      if (handler) handler(payload)
+      const list = handlers.get(event) ?? []
+      for (const handler of list) handler(payload)
     },
     has(event) {
       return handlers.has(event)

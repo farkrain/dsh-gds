@@ -50,6 +50,7 @@
  *  13 — контроль расхождений: 5 типов: готово
  *  14 — модели: роли, маршрутизация, локальный сервер: готово
  *  15 — /init: три ветки, сканирование при импорте: готово
+ *  16 — страница настроек: 4 вкладки, живые флаги: готово
  *   остальные — не начаты
  */
 
@@ -60,15 +61,18 @@ import { fileURLToPath } from 'node:url'
 import { normalizeConfig } from './config.mjs'
 import { registerCommands } from './commands.mjs'
 import { buildGuards, shellCommand } from './guards.mjs'
+import { effectiveGuards, effectiveLocalFirst, readLive, writeLive } from './live.mjs'
 import { makeLogger } from './logger.mjs'
+import { registerRoute } from './page.mjs'
 import { registerSkills } from './skills.mjs'
 import { stateFile } from './state.mjs'
 import { cleanupGodot, registerGodotTools } from './tools.mjs'
+import { makeCounter } from './usage.mjs'
 
 export const name = 'dsh-era'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.13.0'
+const VERSION = '0.14.0'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -167,6 +171,23 @@ export function apply(ctx, config) {
   const log = makeLogger(ctx, ROOT)
   const cfg = normalizeConfig(config)
 
+  // Живые настройки: то, что меняется без перезапуска (страница «Правила» и
+  // «Модели»). Читаются один раз при активации в память, пишутся на диск при
+  // переключении. Конфигурация профиля не переписывается: её правит человек,
+  // и плагин не должен менять чужие файлы.
+  const livePath = stateFile('live.json')
+  let live = readLive(livePath)
+  const liveGuards = () => {
+    const merged = effectiveGuards(cfg, live)
+    return merged
+  }
+
+  // Что реально смонтировано: страница «Возможности» показывает факт, а не
+  // обещание конфигурации.
+  const registered = { tools: [], skills: [], plugins: [] }
+  const sessionCwd = { value: '' }
+  let skillsList = []
+
   // Каждый модуль изолирован: сбой одного не отменяет остальные.
   const mount = (label, run) => {
     try {
@@ -214,6 +235,8 @@ export function apply(ctx, config) {
       }
       const registered = registerSkills(scoped, log, join(ROOT, 'skills'))
       if (registered.length > 0) log.info(`скиллы зарегистрированы: ${registered.join(', ')}`)
+      skillsList.length = 0
+      skillsList.push(...registered)
     })
   })
 
@@ -254,12 +277,24 @@ export function apply(ctx, config) {
         /* выгрузка не должна падать */
       }
     })
+
+    registered.tools.push(
+      'godot_check',
+      'godot_run',
+      'godot_screenshot',
+      'godot_eval',
+      'godot_headless',
+      'godot_export',
+      'godot_stop',
+    )
   })
 
-  // Учёт частоты: имя инструмента → счётчик за время жизни процесса.
-  const usage = new Map()
+  // Учёт частоты: по дням на диск, чтобы вкладка «Возможности» показывала
+  // числа за 30 дней, а не «за время жизни процесса». Сброс отложенный:
+  // tools/result приходит на каждый вызов, писать файл каждый раз дорого.
+  const counter = cfg.tools.trackUsage ? makeCounter(stateFile('usage.json')) : null
   mount('usage', () => {
-    if (!cfg.tools.enabled || !cfg.tools.trackUsage) return
+    if (counter === null) return
     // tools/result отдаёт (exec, result) и фильтруется по scope агента.
     // global: true обязателен, иначе вызовы агентов не дойдут до слушателя.
     ctx.on(
@@ -267,14 +302,37 @@ export function apply(ctx, config) {
       (exec) => {
         try {
           const toolName = exec && typeof exec === 'object' ? exec.name : undefined
-          if (typeof toolName === 'string') usage.set(toolName, (usage.get(toolName) ?? 0) + 1)
+          if (typeof toolName === 'string' && toolName !== '') counter.mark('tools', toolName)
         } catch {
           /* наблюдение не имеет права мешать */
         }
       },
       { global: true },
     )
-    log.info('учёт частоты включён')
+    // Скиллы видны как обычные вызовы инструмента skill по имени. Отмечаем
+    // и их: иначе частота скиллов всегда была бы нулевой.
+    ctx.on(
+      'tools/result',
+      (exec) => {
+        try {
+          if (exec?.name !== 'skill') return
+          const args = exec?.arguments ?? {}
+          const skillName = typeof args.name === 'string' ? args.name : undefined
+          if (skillName !== undefined && skillName !== '') counter.mark('skills', skillName)
+        } catch {
+          /* наблюдение не имеет права мешать */
+        }
+      },
+      { global: true },
+    )
+    ctx.on('dispose', () => {
+      try {
+        counter.dispose()
+      } catch {
+        /* статистика не должна мешать выгрузке */
+      }
+    })
+    log.info('учёт частоты включён (по дням, 30 дней)')
   })
 
   mount('tools', () => {
@@ -316,7 +374,9 @@ export function apply(ctx, config) {
       log.info('модуль guards выключен конфигурацией')
       return
     }
-    const guards = buildGuards(cfg)
+    // Флаги читаются при каждом вызове: тумблер на странице «Правила»
+    // должен менять поведение сразу, а не после перезагрузки.
+    const guards = buildGuards(cfg, (key) => liveGuards()[key] === true)
     if (guards.length === 0) {
       log.info('модуль guards включён, но все запреты выключены')
       return
@@ -351,6 +411,53 @@ export function apply(ctx, config) {
       }
       log.info(`guards зарегистрированы: ${guards.length}`)
     })
+  })
+
+  mount('page', () => {
+    if (cfg.page.enabled !== true) {
+      log.info('страница настроек выключена конфигурацией')
+      return
+    }
+    ctx.inject(['webServer'], (scoped) => {
+      const dispose = registerRoute(
+        scoped,
+        {
+          // Каталог сессии нужен странице: план, блокеры, расхождения — всё
+          // лежит в проекте. Берём из сессии лениво: при активации сессии
+          // ещё нет.
+          cwd: () => sessionCwd.value,
+          cfg,
+          livePath,
+          denialPath: stateFile('guard-denials.json'),
+          registered: () => ({
+            tools: registered.tools,
+            skills: registered.skills,
+            plugins: registered.plugins,
+          }),
+        },
+        log,
+      )
+      if (dispose !== null) ctx.effect(() => dispose, 'dsh-era: маршрут страницы')
+    })
+  })
+
+  // Каталог сессии нужен странице настроек: команды берут его из вызова сами.
+  // Подписка включается только вместе со страницей — лишний слушатель на
+  // agent/created никому не нужен, когда страница выключена.
+  mount('session', () => {
+    if (cfg.page.enabled !== true) return
+    ctx.on(
+      'agent/created',
+      ({ agent }) => {
+        try {
+          const cwd = agent?.session?.header?.cwd
+          if (typeof cwd === 'string' && cwd !== '') sessionCwd.value = cwd
+        } catch {
+          /* каталог не прочитан — страница скажет об этом сама */
+        }
+      },
+      { global: true },
+    )
   })
 
   log.info(`активирован v${VERSION}`)

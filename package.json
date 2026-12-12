@@ -1,12 +1,13 @@
 {
   "name": "dsh-era",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "type": "module",
-  "description": "Рабочая среда проекта для DeepSeek Harness: правила, маска инструментов, guards, Godot-слой, документация.",
+  "description": "Рабочая среда проекта для DeepSeek Harness: правила, маска инструментов, guards, Godot-слой, документация, спринт, страница настроек.",
   "license": "MIT",
   "exports": {
     ".": "./plugin/index.mjs",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
@@ -17,6 +18,7 @@
     "templates/",
     "tools/",
     "godot/",
+    "client.js",
     "locale/*.json",
     "docs/",
     "icon.svg",
@@ -29,6 +31,13 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
     }
   }
 }

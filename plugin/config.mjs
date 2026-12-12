@@ -65,6 +65,7 @@ export const DEFAULTS = {
   sprint: { file: 'production/sprint.yaml', pendingFile: 'docs/DECISIONS-PENDING.md' },
   memory: { journal: '.agents/journal', state: 'STATE.md', plan: 'docs/PLAN.md' },
   init: { skeleton: true, importMerge: true },
+  page: { enabled: false },
 }
 
 /**
@@ -94,6 +95,7 @@ export function normalizeConfig(config) {
   const sprint = block(c.sprint, DEFAULTS.sprint)
   const memory = block(c.memory, DEFAULTS.memory)
   const init = block(c.init, DEFAULTS.init)
+  const page = block(c.page, DEFAULTS.page)
 
   return {
     prompt: {
@@ -170,6 +172,9 @@ export function normalizeConfig(config) {
     init: {
       skeleton: bool(init.skeleton, DEFAULTS.init.skeleton),
       importMerge: bool(init.importMerge, DEFAULTS.init.importMerge),
+    },
+    page: {
+      enabled: bool(page.enabled, DEFAULTS.page.enabled),
     },
   }
 }

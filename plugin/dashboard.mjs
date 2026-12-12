@@ -1,0 +1,279 @@
+/**
+ * Данные для страницы настроек: четыре вкладки (ТЗ §9).
+ *
+ *   Обзор        — этап, спринт, ждёт решения, блокеры, расхождения;
+ *   Возможности  — инструменты, скиллы, плагины с частотой за 30 дней;
+ *   Правила      — тумблеры guards с журналом срабатываний;
+ *   Модели       — роли, маршрутизация, состояние сервера.
+ *
+ * Модуль только собирает данные. Он ничего не рисует и ничего не меняет:
+ * это позволяет проверять содержимое страницы тестами, не поднимая браузер,
+ * и не тащит React в host-часть.
+ *
+ * Источники — те же файлы, что читают команды. Если страница показывала бы
+ * своё, это была бы ещё одна переинициализация: два места про одно и то же.
+ */
+
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+
+import { listFragments } from './docs.mjs'
+import { checkDrift, readAllJournals, readIndexText } from './drift.mjs'
+import { GUARD_TITLES, LIVE_GUARDS, effectiveGuards, effectiveLocalFirst } from './live.mjs'
+import { listJournals, parseJournal, readPlan, readJournal } from './memory.mjs'
+import { ROLE_TITLES, describeRoles, isLocal, resolveRoles, serverStatus } from './models.mjs'
+import { readPending } from './pending.mjs'
+import { allTasks, checkGraph, readRoadmap, readyTasks, sprintSummary } from './sprint.mjs'
+import { countInWindow, readUsage, usageReport } from './usage.mjs'
+
+/** Четыре вкладки в порядке показа. */
+export const TABS = ['overview', 'capabilities', 'rules', 'models']
+
+/** Названия вкладок. */
+export const TAB_TITLES = {
+  overview: 'Обзор',
+  capabilities: 'Возможности',
+  rules: 'Правила',
+  models: 'Модели',
+}
+
+/** Что нельзя переключить без перезагрузки, и почему. */
+export const RESTART_REQUIRED = {
+  prompt: 'секция промта монтируется при активации плагина',
+  skills: 'скиллы регистрируются при активации плагина',
+  commands: 'команды регистрируются при активации плагина',
+  tools: 'маска инструментов ставится при активации плагина',
+  godot: 'Godot-инструменты регистрируются при активации плагина',
+}
+
+/**
+ * Вкладка «Обзор»: где мы, что в работе, что ждёт решения.
+ *
+ * Все данные уже есть в файлах проекта. Ничего не считается заново —
+ * иначе страница и `/sprint` начали бы расходиться.
+ */
+export function overviewTab(ctx) {
+  const { cwd, cfg } = ctx
+  const sprintPath = resolve(cwd, cfg.sprint.file)
+  const read = readRoadmap(sprintPath)
+
+  const result = {
+    stage: '',
+    sprint: null,
+    pending: [],
+    blockers: [],
+    drift: null,
+    problems: [],
+  }
+
+  if (!read.ok) {
+    result.problems.push(read.reason)
+    return result
+  }
+
+  const summary = sprintSummary(read.data)
+  const ready = readyTasks(read.data)
+  result.sprint = {
+    epics: summary.epics,
+    stories: summary.stories,
+    tasks: summary.tasks,
+    done: summary.counts.done,
+    doing: summary.counts.doing,
+    todo: summary.counts.todo,
+    blocked: summary.counts.blocked,
+    percent: summary.done,
+    next: summary.next === null ? null : { id: summary.next.id, title: summary.next.title },
+    ready: ready.slice(0, 5).map((task) => ({ id: task.id, title: task.title })),
+  }
+
+  const pending = readPending(resolve(cwd, cfg.sprint.pendingFile))
+  if (pending.ok) {
+    result.pending = pending.awaiting.slice(0, 8).map((item) => ({
+      id: item.id,
+      question: item.question,
+      depends: item.depends,
+    }))
+  }
+
+  result.blockers = (read.data.blockers ?? [])
+    .filter((item) => item?.resolved !== true)
+    .slice(0, 8)
+    .map((item) => ({ id: item.id ?? '', title: item.title ?? '', blocks: item.blocks ?? [] }))
+
+  // Расхождения — те же пять типов, что у /drift.
+  const docsRoot = resolve(cwd, cfg.docs.root)
+  const journals = readAllJournals(resolve(cwd, cfg.memory.journal), parseJournal)
+  const statePath = resolve(cwd, cfg.memory.state)
+
+  const docFragments = []
+  for (const file of listFragments(docsRoot)) {
+    try {
+      docFragments.push({ file, text: readFileSync(join(docsRoot, file), 'utf8') })
+    } catch {
+      /* непрочитанный фрагмент назовёт проверка индекса */
+    }
+  }
+
+  const drift = checkDrift({
+    plan: readPlan(resolve(cwd, cfg.memory.plan)),
+    sprint: read.data,
+    stateText: existsSync(statePath) ? readFileSync(statePath, 'utf8') : '',
+    docsRoot,
+    indexText: readIndexText(docsRoot) ?? '',
+    listFragments: () => listFragments(docsRoot),
+    projectRoot: cwd,
+    docFragments,
+    journalEntries: journals.entries,
+    journalAvailable: journals.ok,
+  })
+
+  result.drift = {
+    ok: drift.ok,
+    errors: drift.errors,
+    warnings: drift.warnings,
+    byKind: drift.byKind,
+    findings: drift.findings.slice(0, 10),
+  }
+
+  // Этап — из STATE.md, если он есть: там его пишет человек.
+  if (existsSync(statePath)) {
+    try {
+      const text = readFileSync(statePath, 'utf8')
+      const match = /## Этап\s*\n+([^\n#]+)/.exec(text)
+      if (match !== null) {
+        const value = match[1].trim()
+        if (value !== '' && value !== '_не указан_') result.stage = value
+      }
+    } catch {
+      /* этап не прочитан — не беда */
+    }
+  }
+
+  return result
+}
+
+/**
+ * Вкладка «Возможности»: инструменты, скиллы, плагины с частотой.
+ *
+ * `known` приходит снаружи: host-часть знает, что зарегистрировано, а этот
+ * модуль не должен угадывать.
+ */
+export function capabilitiesTab(ctx, known) {
+  const usage = readUsage(ctx.usagePath)
+
+  const tools = usageReport(usage, known?.tools ?? {})
+  const skills = usageReport(usage, known?.skills ?? {})
+  const plugins = (known?.plugins ?? []).map((item) => ({
+    name: item.name,
+    enabled: item.enabled !== false,
+    note: item.note ?? '',
+  }))
+
+  const unused = [...tools, ...skills].filter((row) => row.enabled && row.window === 0)
+  const rarely = [...tools, ...skills].filter((row) => row.enabled && row.window > 0 && row.window <= 2)
+
+  return {
+    tools,
+    skills,
+    plugins,
+    windowDays: 30,
+    unused: unused.map((row) => row.name),
+    rarely: rarely.map((row) => row.name),
+  }
+}
+
+/**
+ * Вкладка «Правила»: тумблеры и журнал срабатываний.
+ *
+ * Журнал читается из файла, который пишет guard-механизм: если читать из
+ * памяти, после перезапуска журнал выглядел бы пустым, хотя отказы были.
+ */
+export function rulesTab(ctx, live, journal) {
+  const guards = effectiveGuards(ctx.cfg, live)
+  const rows = LIVE_GUARDS.map((key) => ({
+    key,
+    title: GUARD_TITLES[key]?.title ?? key,
+    what: GUARD_TITLES[key]?.what ?? '',
+    enabled: guards[key] === true,
+  }))
+
+  const denials = Array.isArray(journal) ? journal.slice(-30).reverse() : []
+
+  return {
+    guards: rows,
+    denials,
+    // Правила, которые нельзя переключить на ходу, показываются отдельно:
+    // сделать тумблер, который врёт, хуже, чем не сделать его вовсе.
+    restartRequired: RESTART_REQUIRED,
+  }
+}
+
+/**
+ * Вкладка «Модели»: роли, маршрут, сервер.
+ *
+ * `server` передаётся готовым: проверка сервера — сетевой запрос, и страница
+ * не должна ждать его при отрисовке. Вызывающий решает, когда проверить.
+ */
+export function modelsTab(ctx, live, server) {
+  const roles = resolveRoles(ctx.cfg.models)
+  const rows = Object.entries(ROLE_TITLES).map(([role, title]) => {
+    const item = roles[role]
+    return {
+      role,
+      title,
+      model: item.ref === null ? '' : `${item.provider}/${item.model}`,
+      local: item.ref === null ? false : isLocal(item.provider),
+      sameAsExecutor: role === 'reviewer' && roles.sameReviewer,
+    }
+  })
+
+  return {
+    roles: rows,
+    localFirst: effectiveLocalFirst(ctx.cfg, live),
+    localBaseUrl: String(ctx.cfg.models.localBaseUrl ?? ''),
+    localContext: Number(ctx.cfg.models.localContext ?? 0),
+    serverScript: String(ctx.cfg.models.serverScript ?? ''),
+    server: server ?? { up: false, model: '', context: 0, error: 'не проверялся' },
+    description: describeRoles(ctx.cfg),
+  }
+}
+
+/**
+ * Полный снимок страницы: все четыре вкладки сразу.
+ *
+ * Один вызов вместо четырёх: страница открывается один раз, и четыре
+ * отдельных запроса давали бы четыре разных момента времени — то есть
+ * расходящиеся числа на одном экране.
+ */
+export async function snapshot(ctx, options = {}) {
+  const live = options.live ?? { guards: {}, models: {} }
+  const known = options.known ?? {}
+  const journal = options.journal ?? []
+
+  let server = options.server
+  if (server === undefined) {
+    server = await serverStatus(ctx.cfg?.models?.localBaseUrl)
+  }
+
+  return {
+    tabs: TABS.map((key) => ({ key, title: TAB_TITLES[key] })),
+    overview: overviewTab(ctx),
+    capabilities: capabilitiesTab(ctx, known),
+    rules: rulesTab(ctx, live, journal),
+    models: modelsTab(ctx, live, server),
+    updated: new Date().toISOString(),
+  }
+}
+
+/**
+ * Что можно переключить, а что нет.
+ *
+ * Нужно и странице, и тестам: без этого списка страница показала бы тумблер
+ * на секцию промта, который ничего не делает.
+ */
+export function capabilitiesPolicy() {
+  return {
+    live: [...LIVE_GUARDS, 'localFirst'],
+    restartRequired: Object.keys(RESTART_REQUIRED),
+  }
+}
