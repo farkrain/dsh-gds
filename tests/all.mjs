@@ -17,6 +17,7 @@ const SUITES = [
   'init-script.mjs',
   'docs.mjs',
   'godot.mjs',
+  'sprint.mjs',
   'g1check.mjs',
 ]
 

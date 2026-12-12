@@ -1,0 +1,279 @@
+/**
+ * Минимальный YAML: разбор и запись.
+ *
+ * Зачем свой: связанный бандл не видит `yaml` из node_modules (та же причина,
+ * по которой нет `export const Config`), а `production/roadmap.yaml` —
+ * формат, зафиксированный ТЗ. Тянуть полноценный парсер некуда.
+ *
+ * Поддерживается ровно то, что нужно плану работ:
+ *   • словари `ключ: значение`;
+ *   • списки `- значение` и `- ключ: значение`;
+ *   • вложенность по отступам;
+ *   • скаляры: строка, число, булево, null, дата-как-строка;
+ *   • однострочные списки `[a, b]`;
+ *   • комментарии `#` и пустые строки;
+ *   • кавычки снимаются.
+ *
+ * НЕ поддерживается намеренно: якоря, многострочные блоки `|` и `>`,
+ * теги, слияния. Если они понадобятся — это признак, что формат выбрали
+ * не тот, и лучше это заметить, чем тихо разобрать неправильно.
+ */
+
+/** Скаляр: снимает кавычки и приводит простые типы. */
+export function parseScalar(raw) {
+  const value = String(raw).trim()
+  if (value === '' || value === '~' || value === 'null') return null
+  if (value === 'true') return true
+  if (value === 'false') return false
+  if (/^-?\d+$/.test(value)) {
+    const number = Number(value)
+    if (Number.isSafeInteger(number)) return number
+    return value
+  }
+  if (/^-?\d+\.\d+$/.test(value)) return Number(value)
+  if (
+    (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+    (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+  ) {
+    return value.slice(1, -1)
+  }
+  // Однострочный список.
+  if (value.startsWith('[') && value.endsWith(']')) {
+    const inner = value.slice(1, -1).trim()
+    if (inner === '') return []
+    return inner.split(',').map((part) => parseScalar(part))
+  }
+  // Однострочный пустой словарь.
+  if (value === '{}') return {}
+  return value
+}
+
+/** Убирает комментарий, не задевая `#` внутри кавычек. */
+function stripComment(line) {
+  let quote = null
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i]
+    if (quote === null && (char === '"' || char === "'")) {
+      quote = char
+      continue
+    }
+    if (quote !== null && char === quote) {
+      quote = null
+      continue
+    }
+    if (quote === null && char === '#' && (i === 0 || /\s/.test(line[i - 1]))) {
+      return line.slice(0, i)
+    }
+  }
+  return line
+}
+
+/** Отступ строки в пробелах. Табы запрещены: они ломают вложенность. */
+function indentOf(line) {
+  const match = line.match(/^( *)/)
+  return match === null ? 0 : match[1].length
+}
+
+/**
+ * Разбирает YAML-подмножество. Возвращает объект или массив.
+ * На структурной ошибке бросает с номером строки: молча вернуть половину
+ * данных хуже, чем сказать, где сломалось.
+ */
+export function parseYaml(text) {
+  const source = String(text).replace(/^\uFEFF/, '')
+  const lines = []
+  for (const [index, raw] of source.split(/\r?\n/).entries()) {
+    const withoutComment = stripComment(raw)
+    if (withoutComment.trim() === '') continue
+    if (/^\s*\t/.test(withoutComment)) {
+      throw new Error(`строка ${index + 1}: отступ табуляцией не поддерживается`)
+    }
+    lines.push({ number: index + 1, indent: indentOf(withoutComment), text: withoutComment.trim() })
+  }
+
+  if (lines.length === 0) return null
+
+  let cursor = 0
+
+  /** Разбирает блок начиная с текущей строки и её отступа. */
+  function parseBlock(indent) {
+    const first = lines[cursor]
+    if (first === undefined || first.indent < indent) return null
+
+    if (first.text.startsWith('- ') || first.text === '-') return parseList(first.indent)
+    return parseMap(first.indent)
+  }
+
+  function parseList(indent) {
+    const items = []
+    while (cursor < lines.length) {
+      const line = lines[cursor]
+      if (line.indent < indent) break
+      if (line.indent > indent) {
+        throw new Error(`строка ${line.number}: неожиданный отступ внутри списка`)
+      }
+      if (!line.text.startsWith('-')) break
+
+      const rest = line.text === '-' ? '' : line.text.slice(2).trim()
+      cursor += 1
+
+      if (rest === '') {
+        // Элемент-контейнер: всё вложенное идёт следующим блоком.
+        items.push(parseBlock(indent + 1))
+        continue
+      }
+
+      const pair = rest.match(/^([^:]+):\s*(.*)$/)
+      if (pair === null) {
+        items.push(parseScalar(rest))
+        continue
+      }
+
+      // Элемент-словарь: первая пара в строке, остальные — вложенными строками.
+      const entry = {}
+      const key = pair[1].trim()
+      const value = pair[2].trim()
+      entry[key] = value === '' ? null : parseScalar(value)
+
+      const nested = parseMapAt(indent + 2, entry)
+      items.push(nested)
+    }
+    return items
+  }
+
+  /** Дочитывает пары словаря в уже существующий объект. */
+  function parseMapAt(indent, target) {
+    while (cursor < lines.length) {
+      const line = lines[cursor]
+      if (line.indent < indent) break
+      if (line.indent > indent) {
+        throw new Error(`строка ${line.number}: неожиданный отступ`)
+      }
+      if (line.text.startsWith('-')) break
+
+      const pair = line.text.match(/^([^:]+):\s*(.*)$/)
+      if (pair === null) {
+        throw new Error(`строка ${line.number}: ожидалось «ключ: значение»`)
+      }
+      const key = pair[1].trim()
+      const rest = pair[2].trim()
+      cursor += 1
+
+      if (rest !== '') {
+        target[key] = parseScalar(rest)
+        continue
+      }
+
+      // Пустое значение: вложенный блок, если следующий отступ больше.
+      const next = lines[cursor]
+      if (next !== undefined && next.indent > indent) {
+        target[key] = parseBlock(next.indent)
+      } else {
+        target[key] = null
+      }
+    }
+    return target
+  }
+
+  function parseMap(indent) {
+    return parseMapAt(indent, {})
+  }
+
+  const result = parseBlock(lines[0].indent)
+  if (cursor < lines.length) {
+    throw new Error(`строка ${lines[cursor].number}: лишние данные после блока`)
+  }
+  return result
+}
+
+/** Нужны ли кавычки вокруг строки. */
+function needsQuotes(value) {
+  if (value === '') return true
+  if (/^[\s]|[\s]$/.test(value)) return true
+  if (/^(true|false|null|~|-?\d+(\.\d+)?)$/i.test(value)) return true
+  if (/^[\[\]{}&*!|>'"%@`,#]/.test(value)) return true
+  if (value.includes(': ') || value.includes(' #') || value.endsWith(':')) return true
+  return false
+}
+
+/** Скаляр в строку YAML. */
+function formatScalar(value) {
+  if (value === null || value === undefined) return 'null'
+  if (typeof value === 'boolean') return value ? 'true' : 'false'
+  if (typeof value === 'number') return String(value)
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '[]'
+    return `[${value.map((item) => formatScalar(item)).join(', ')}]`
+  }
+  // Пустой словарь — единственный объект, который пишется в строку.
+  if (typeof value === 'object') {
+    if (Object.keys(value).length === 0) return '{}'
+    return JSON.stringify(value)
+  }
+  const text = String(value)
+  return needsQuotes(text) ? JSON.stringify(text) : text
+}
+
+/**
+ * Значение-контейнер: вложенная структура, которую надо писать блоком.
+ * Пустые массивы и словари блока не требуют — они пишутся в строку как `[]`
+ * и `{}`, иначе при чтении превратились бы в null.
+ */
+function isBlock(value) {
+  if (value === null || typeof value !== 'object') return false
+  if (Array.isArray(value)) return value.length > 0
+  return Object.keys(value).length > 0
+}
+
+/**
+ * Записывает данные обратно в YAML.
+ *
+ * Пустые массивы и объекты пишутся как `[]` и `{}`: иначе при повторном
+ * чтении они превратились бы в null, и различие «нет поля» / «пустой список»
+ * потерялось бы.
+ */
+export function stringifyYaml(value, indent = 0) {
+  const pad = ' '.repeat(indent)
+  const lines = []
+
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
+        const entries = Object.entries(item)
+        if (entries.length === 0) {
+          lines.push(`${pad}- {}`)
+          continue
+        }
+        const [firstKey, firstValue] = entries[0]
+        if (isBlock(firstValue)) {
+          lines.push(`${pad}- ${firstKey}:`)
+          lines.push(stringifyYaml(firstValue, indent + 4))
+        } else {
+          lines.push(`${pad}- ${firstKey}: ${formatScalar(firstValue)}`)
+        }
+        for (const [key, nested] of entries.slice(1)) {
+          if (isBlock(nested)) {
+            lines.push(`${pad}  ${key}:`)
+            lines.push(stringifyYaml(nested, indent + 4))
+          } else {
+            lines.push(`${pad}  ${key}: ${formatScalar(nested)}`)
+          }
+        }
+        continue
+      }
+      lines.push(`${pad}- ${formatScalar(item)}`)
+    }
+    return lines.join('\n')
+  }
+
+  for (const [key, nested] of Object.entries(value)) {
+    if (isBlock(nested)) {
+      lines.push(`${pad}${key}:`)
+      lines.push(stringifyYaml(nested, indent + 2))
+      continue
+    }
+    lines.push(`${pad}${key}: ${formatScalar(nested)}`)
+  }
+
+  return lines.join('\n')
+}

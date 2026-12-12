@@ -257,11 +257,11 @@ await check('без каталога сессии команда отказыв�
   }
 })
 
-await check('registerCommands: регистрирует три команды (init — скилл, а не команда)', () => {
+await check('registerCommands: регистрирует четыре команды (init — скилл, а не команда)', () => {
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   const names = scoped.registered.map((c) => c.name).sort()
-  assert.deepEqual(names, ['deploy', 'gdd', 'session-close'])
+  assert.deepEqual(names, ['deploy', 'gdd', 'session-close', 'sprint'])
 })
 
 await check('registerCommands: у каждой есть описание и обработчик', () => {

@@ -28,6 +28,20 @@ import { basename, dirname, join, resolve } from 'node:path'
 
 import { buildGdd, checkDocs, renderDocument } from './docs.mjs'
 import { findBrowser, printArguments } from './pdf.mjs'
+import {
+  allTasks,
+  checkGraph,
+  describeTask,
+  readRoadmap,
+  readyTasks,
+  sprintSummary,
+  writeRoadmap,
+} from './sprint.mjs'
+
+/** Число задач в плане. */
+function allTaskCount(data) {
+  return allTasks(data).length
+}
 
 /** Признаки того, что в каталоге уже есть проект. */
 const PROJECT_MARKERS = [
@@ -53,6 +67,7 @@ const SKELETON = [
   ['design/gdd/lore', null],
   ['design/gdd/systems', null],
   ['design/gdd/balance', null],
+  ['production/sprint.yaml', 'production/sprint.yaml'],
   ['.agents/journal', null],
   ['.agents/tasks', null],
   ['STATE.md', 'STATE.md'],
@@ -470,6 +485,89 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
         return result(lines.join('\n'))
       } catch (error) {
         return failure(`gdd не выполнен: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    },
+  })
+
+  /** `/sprint` — состояние плана работ: сводка, готовые задачи, блокеры, граф. */
+  scoped.commands.register({
+    name: 'sprint',
+    description:
+      'Показать план работ: сводка, что готово к работе, блокеры; --graph — проверить зависимости, --all — все задачи',
+    handler: (invocation) => {
+      try {
+        const args = parseArgs(invocation.rawInput)
+        const cwd = resolveCwd(invocation)
+        if (cwd === null) return failure(NO_CWD)
+        const path = resolve(cwd, cfg.sprint.file)
+
+        const read = readRoadmap(path)
+        if (!read.ok) {
+          return failure(
+            `${read.reason}\n` +
+              `Ожидается ${cfg.sprint.file} с эпиками, сторис и задачами.\n` +
+              'Формат: эпик → сторис → задача, поля id/title/status/depends_on.',
+          )
+        }
+
+        const data = read.data
+        const graph = checkGraph(data)
+
+        if (args.flags.includes('--graph')) {
+          const lines = [`Задач: ${allTaskCount(data)}`]
+          if (graph.findings.length === 0) {
+            lines.push('Граф зависимостей корректен.')
+          } else {
+            for (const item of graph.findings) {
+              const mark = item.level === 'error' ? 'ОШИБКА' : 'предупр'
+              lines.push(`[${mark}] ${item.where}: ${item.message}`)
+            }
+            lines.push('', `Ошибок: ${graph.errors}, предупреждений: ${graph.warnings}`)
+          }
+          return result(lines.join('\n'))
+        }
+
+        const summary = sprintSummary(data)
+        const lines = [
+          `Эпиков: ${summary.epics}, сторис: ${summary.stories}, задач: ${summary.tasks}`,
+          `Готово: ${summary.counts.done} (${summary.done}%), в работе: ${summary.counts.doing}, ` +
+            `к работе: ${summary.counts.todo}, блокировано: ${summary.counts.blocked}`,
+        ]
+
+        if (summary.blockers.length > 0) {
+          lines.push('', `Блокеры: ${summary.blockers.length}`)
+          for (const blocker of summary.blockers) {
+            const blocks = Array.isArray(blocker.blocks) ? blocker.blocks.join(', ') : ''
+            lines.push(`  ${blocker.id ?? '—'} ${blocker.title ?? ''}${blocks === '' ? '' : ` (держит: ${blocks})`}`)
+          }
+        }
+
+        const ready = readyTasks(data)
+        if (ready.length > 0) {
+          lines.push('', `Готово к работе: ${ready.length}`)
+          for (const task of ready.slice(0, 10)) lines.push(`  ${describeTask(task)}`)
+          if (ready.length > 10) lines.push(`  … и ещё ${ready.length - 10}`)
+        } else if (summary.tasks > 0 && summary.counts.done < summary.tasks) {
+          lines.push('', 'Готовых задач нет: все ждут зависимостей или решения по блокеру.')
+        }
+
+        if (args.flags.includes('--all')) {
+          lines.push('', 'Все задачи:')
+          for (const epic of data.epics) {
+            lines.push(`  ${epic.id} ${epic.title} [${epic.status}]`)
+            for (const story of epic.stories) {
+              lines.push(`    ${story.id} ${story.title} [${story.status}]`)
+              for (const task of story.tasks) lines.push(`      ${describeTask(task)}`)
+            }
+          }
+        }
+
+        if (graph.errors > 0) {
+          lines.push('', `Внимание: в графе ${graph.errors} ошибок — подробности: /sprint --graph`)
+        }
+        return result(lines.join('\n'))
+      } catch (error) {
+        return failure(`sprint не выполнен: ${error instanceof Error ? error.message : String(error)}`)
       }
     },
   })

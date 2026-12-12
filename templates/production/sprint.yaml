@@ -1,0 +1,22 @@
+# План работ. Правится в ходе работы; каждая правка попадает в log.
+version: 1
+updated: ''
+epics:
+  - id: EP-01
+    title: Первый эпик
+    status: planned
+    stories:
+      - id: ST-01
+        title: Первая сторис
+        status: planned
+        tasks:
+          - id: T-01
+            title: Первая задача
+            status: todo
+            depends_on: []
+          - id: T-02
+            title: Вторая задача, ждёт первую
+            status: todo
+            depends_on: [T-01]
+blockers: []
+log: []

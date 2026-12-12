@@ -44,6 +44,7 @@
  *   7 — команды: готово (3 команды; инициализация стала скиллом)
  *   8 — документация: сборка GDD, PDF, проверка расхождений: готово
  *   9 — Godot-слой: 7 инструментов, замена godot-bridge: готово
+ *  10 — спринт, задачи, граф, блокеры: готово
  *   остальные — не начаты
  */
 
@@ -62,7 +63,7 @@ import { cleanupGodot, registerGodotTools } from './tools.mjs'
 export const name = 'dsh-era'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.7.0'
+const VERSION = '0.8.0'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 

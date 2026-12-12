@@ -51,7 +51,11 @@ export const DEFAULTS = {
     buildOnSessionClose: true,
     readerAgent: false,
   },
-  sprint: { file: 'production/roadmap.yaml', pendingFile: 'docs/DECISIONS-PENDING.md' },
+  // Свой файл, а не production/roadmap.yaml: по этому пути в проекте уже
+  // лежит дорожная карта другого формата (этапы → шаги), которую читают
+  // tools/render-roadmap.mjs и tools/check-state.mjs. Совпадение путей при
+  // разных форматах давало уверенный неверный ответ «задач: 0».
+  sprint: { file: 'production/sprint.yaml', pendingFile: 'docs/DECISIONS-PENDING.md' },
   memory: { journal: '.agents/journal', state: 'STATE.md', plan: 'docs/PLAN.md' },
   init: { skeleton: true, importMerge: true },
 }
