@@ -37,6 +37,7 @@ import {
   sprintSummary,
   writeRoadmap,
 } from './sprint.mjs'
+import { addPending, closePending, pendingBrief, readPending } from './pending.mjs'
 
 /** Число задач в плане. */
 function allTaskCount(data) {
@@ -136,7 +137,7 @@ export function detectKind(dir) {
  */
 export function parseArgs(rawInput) {
   const text = typeof rawInput === 'string' ? rawInput.trim() : ''
-  const out = { from: '', positional: '', flags: [] }
+  const out = { from: '', positional: '', flags: [], words: [] }
   const tokens = text.split(/\s+/).filter(Boolean)
   for (let i = 0; i < tokens.length; i += 1) {
     const token = tokens[i]
@@ -153,9 +154,28 @@ export function parseArgs(rawInput) {
       out.flags.push(token)
       continue
     }
+    // Все позиционные слова нужны командам с текстовым аргументом
+    // (`/pending add «вопрос»`): одного первого слова там мало.
+    out.words.push(token)
     if (out.positional === '') out.positional = token
   }
   return out
+}
+
+/** Снимает обрамляющие кавычки: «ёлочки», обычные и одинарные. */
+export function stripQuotes(value) {
+  const text = String(value ?? '').trim()
+  if (text.length < 2) return text
+  const pairs = [
+    ['«', '»'],
+    ['"', '"'],
+    ["'", "'"],
+    ['“', '”'],
+  ]
+  for (const [open, close] of pairs) {
+    if (text.startsWith(open) && text.endsWith(close)) return text.slice(1, -1).trim()
+  }
+  return text
 }
 
 /**
@@ -542,6 +562,17 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
             `к работе: ${summary.counts.todo}, блокировано: ${summary.counts.blocked}`,
         ]
 
+        // Отложенные решения показываются здесь же: планировщик обязан видеть,
+        // что работа стоит не из-за зависимостей, а из-за ожидания ответа.
+        const pending = readPending(resolve(cwd, cfg.sprint.pendingFile))
+        if (pending.ok && pending.awaiting.length > 0) {
+          lines.push('', `Ждут решения: ${pending.awaiting.length}`)
+          for (const item of pending.awaiting.slice(0, 5)) {
+            const depends = item.depends === '' ? '' : ` — держит: ${item.depends}`
+            lines.push(`  ${item.id} ${item.question}${depends}`)
+          }
+        }
+
         if (summary.blockers.length > 0) {
           lines.push('', `Блокеры: ${summary.blockers.length}`)
           for (const blocker of summary.blockers) {
@@ -576,6 +607,57 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
         return result(lines.join('\n'))
       } catch (error) {
         return failure(`sprint не выполнен: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    },
+  })
+
+  /** `/pending` — отложенные решения: список, добавление, закрытие. */
+  commands.register({
+    name: 'pending',
+    description:
+      'Отложенные решения: список; add «вопрос» — отложить и продолжить; close В-01 «решение» — закрыть',
+    handler: (invocation) => {
+      try {
+        const args = parseArgs(invocation.rawInput)
+        const cwd = resolveCwd(invocation)
+        if (cwd === null) return failure(NO_CWD)
+        const path = resolve(cwd, cfg.sprint.pendingFile)
+
+        const words = args.words
+        const action = words[0] ?? 'list'
+
+        if (action === 'list' || action === '') {
+          const read = readPending(path)
+          if (!read.ok) return failure(read.reason)
+          const brief = pendingBrief(read, 50)
+          if (brief === '') {
+            return result('Отложенных решений нет. Работа не ждёт ответа.')
+          }
+          const closed = read.closed.length === 0 ? '' : `\n\nЗакрыто: ${read.closed.length}`
+          return result(brief + closed)
+        }
+
+        if (action === 'add') {
+          const question = stripQuotes(words.slice(1).join(' '))
+          if (question === '') {
+            return failure('Нужен текст вопроса: /pending add «вопрос»')
+          }
+          const added = addPending(path, { question })
+          if (!added.ok) return failure(added.reason)
+          return result(`Отложено: ${added.id} — ${question}\nРабота продолжается; ответ понадобится позже.`)
+        }
+
+        if (action === 'close') {
+          const id = words[1] ?? ''
+          const decision = stripQuotes(words.slice(2).join(' '))
+          const closed = closePending(path, id, decision)
+          if (!closed.ok) return failure(closed.reason)
+          return result(`Закрыто: ${id}`)
+        }
+
+        return failure('Команды: /pending | /pending add «вопрос» | /pending close В-01 «решение»')
+      } catch (error) {
+        return failure(`pending не выполнен: ${error instanceof Error ? error.message : String(error)}`)
       }
     },
   })

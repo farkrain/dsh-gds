@@ -18,6 +18,7 @@ const SUITES = [
   'docs.mjs',
   'godot.mjs',
   'sprint.mjs',
+  'pending.mjs',
   'g1check.mjs',
 ]
 

@@ -28,6 +28,7 @@ import {
   sprintSummary,
   writeRoadmap,
 } from '../plugin/sprint.mjs'
+import { readPending } from '../plugin/pending.mjs'
 
 function parseArgs(argv) {
   const out = { command: '', positional: [], target: '', id: '', title: '', blocks: [] }
@@ -72,12 +73,24 @@ function load(args) {
   return { root, path, data: read.data }
 }
 
+/** Отложенные решения проекта: печатаются рядом со сводкой. */
+function printPending(root) {
+  const read = readPending(join(root, 'docs', 'DECISIONS-PENDING.md'))
+  if (!read.ok || read.awaiting.length === 0) return
+  console.log(`\nЖдут решения: ${read.awaiting.length}`)
+  for (const item of read.awaiting.slice(0, 5)) {
+    const depends = item.depends === '' ? '' : ` — держит: ${item.depends}`
+    console.log(`  ${item.id} ${item.question}${depends}`)
+  }
+  if (read.awaiting.length > 5) console.log(`  … и ещё ${read.awaiting.length - 5}`)
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2))
   const loaded = load(args)
   if (loaded === null) return 2
 
-  const { path, data } = loaded
+  const { root, path, data } = loaded
 
   switch (args.command) {
     case 'summary': {
@@ -93,6 +106,7 @@ function main() {
           console.log(`  ${blocker.id ?? '—'} ${blocker.title ?? ''}`)
         }
       }
+      printPending(root)
       if (summary.next !== null) {
         console.log(`\nСледующая задача: ${describeTask(summary.next)}`)
       }

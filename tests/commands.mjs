@@ -23,6 +23,7 @@ import {
   parseArgs,
   registerCommands,
   resolveCwd,
+  stripQuotes,
 } from '../plugin/commands.mjs'
 import { normalizeConfig } from '../plugin/config.mjs'
 
@@ -58,8 +59,40 @@ function tempDir(name) {
 // ── разбор аргументов ────────────────────────────────────────────────────────
 
 await check('parseArgs: пустой ввод', () => {
-  assert.deepEqual(parseArgs(''), { from: '', positional: '', flags: [] })
-  assert.deepEqual(parseArgs(undefined), { from: '', positional: '', flags: [] })
+  const args = parseArgs('')
+  assert.equal(args.from, '')
+  assert.equal(args.positional, '')
+  assert.deepEqual(args.flags, [])
+  assert.deepEqual(args.words, [])
+})
+
+await check('parseArgs: пустой ввод без аргумента', () => {
+  const args = parseArgs(undefined)
+  assert.equal(args.from, '')
+  assert.deepEqual(args.words, [])
+})
+
+await check('parseArgs: words собирает все позиционные слова', () => {
+  const args = parseArgs('add Какой урон у меча')
+  assert.deepEqual(args.words, ['add', 'Какой', 'урон', 'у', 'меча'])
+  assert.equal(args.positional, 'add', 'первое слово остаётся в positional')
+})
+
+await check('stripQuotes: снимает кавычки всех видов', () => {
+  assert.equal(stripQuotes('«вопрос»'), 'вопрос')
+  assert.equal(stripQuotes('"вопрос"'), 'вопрос')
+  assert.equal(stripQuotes("'вопрос'"), 'вопрос')
+  assert.equal(stripQuotes('“вопрос”'), 'вопрос')
+})
+
+await check('stripQuotes: текст без кавычек не меняется', () => {
+  assert.equal(stripQuotes('вопрос'), 'вопрос')
+  assert.equal(stripQuotes(''), '')
+  assert.equal(stripQuotes('«'), '«')
+})
+
+await check('stripQuotes: одна кавычка без пары не снимается', () => {
+  assert.equal(stripQuotes('«вопрос'), '«вопрос')
 })
 
 await check('parseArgs: --from с путём', () => {
@@ -257,11 +290,11 @@ await check('без каталога сессии команда отказыв�
   }
 })
 
-await check('registerCommands: регистрирует четыре команды (init — скилл, а не команда)', () => {
+await check('registerCommands: регистрирует пять команд (init — скилл, а не команда)', () => {
   const scoped = makeScoped()
   registerCommands(scoped, {}, cfg, log, ROOT)
   const names = scoped.registered.map((c) => c.name).sort()
-  assert.deepEqual(names, ['deploy', 'gdd', 'session-close', 'sprint'])
+  assert.deepEqual(names, ['deploy', 'gdd', 'pending', 'session-close', 'sprint'])
 })
 
 await check('лог называет ровно те команды, что зарегистрированы', () => {
