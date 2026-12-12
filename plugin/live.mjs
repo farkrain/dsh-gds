@@ -47,8 +47,22 @@ export const GUARD_TITLES = {
 
 /** Пустое живое состояние: всё как в конфигурации. */
 export function emptyLive() {
-  return { guards: {}, models: {}, updated: '' }
+  return { guards: {}, models: {}, pending: {}, updated: '' }
 }
+
+/**
+ * Что можно отложить до перезагрузки плагина.
+ *
+ * ТЗ §9 требует тумблеры и на вкладке «Возможности» — для инструментов,
+ * скиллов и плагинов. Эти вещи регистрируются один раз при активации, и
+ * переключить их на ходу нельзя. Вместо того чтобы не делать тумблер вовсе
+ * или делать его вручную, плагин запоминает желаемое состояние и применяет
+ * его при следующей активации.
+ *
+ * Это честно: тумблер работает, но говорит «применится после перезагрузки»,
+ * а не притворяется, что уже применился.
+ */
+export const PENDING_SCOPES = ['prompt', 'skills', 'commands', 'tools', 'godot', 'docs']
 
 /**
  * Читает живое состояние с диска.
@@ -65,6 +79,7 @@ export function readLive(path) {
     return {
       guards: parsed.guards !== null && typeof parsed.guards === 'object' ? parsed.guards : {},
       models: parsed.models !== null && typeof parsed.models === 'object' ? parsed.models : {},
+      pending: parsed.pending !== null && typeof parsed.pending === 'object' ? parsed.pending : {},
       updated: typeof parsed.updated === 'string' ? parsed.updated : '',
     }
   } catch {
@@ -134,4 +149,56 @@ export function toggleLocalFirst(live, value) {
 /** Путь к файлу живого состояния. */
 export function liveFile(stateDir) {
   return join(stateDir, 'live.json')
+}
+
+/**
+ * Отложенное переключение модуля: запоминаем желание до перезагрузки.
+ * Возвращает `{ ok, live, reason }`.
+ */
+export function togglePending(live, scope, value) {
+  if (!PENDING_SCOPES.includes(scope)) {
+    return { ok: false, live, reason: `неизвестный модуль: ${scope}` }
+  }
+  if (typeof value !== 'boolean') {
+    return { ok: false, live, reason: 'значение должно быть true или false' }
+  }
+  return {
+    ok: true,
+    live: { ...live, pending: { ...(live.pending ?? {}), [scope]: value } },
+    reason: '',
+  }
+}
+
+/**
+ * Накладывает отложенные переключения на конфигурацию.
+ *
+ * Вызывается при активации плагина: так «выключено на странице» действует
+ * со следующего запуска, а не только на бумаге. Конфигурация профиля при
+ * этом не переписывается — её правит человек, и плагин не должен менять
+ * чужие файлы.
+ */
+export function applyPending(cfg, live) {
+  const pending = live?.pending ?? {}
+  const result = { ...cfg }
+  for (const scope of PENDING_SCOPES) {
+    const value = pending[scope]
+    if (typeof value !== 'boolean') continue
+    if (cfg[scope] === undefined || typeof cfg[scope] !== 'object') continue
+    result[scope] = { ...cfg[scope], enabled: value }
+  }
+  return result
+}
+
+/** Что из отложенного ждёт перезагрузки — для страницы и команды. */
+export function pendingChanges(cfg, live) {
+  const pending = live?.pending ?? {}
+  const rows = []
+  for (const scope of PENDING_SCOPES) {
+    const value = pending[scope]
+    if (typeof value !== 'boolean') continue
+    const current = cfg[scope]?.enabled === true
+    if (current === value) continue
+    rows.push({ scope, value, current })
+  }
+  return rows
 }

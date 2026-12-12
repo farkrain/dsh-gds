@@ -61,7 +61,7 @@ import { fileURLToPath } from 'node:url'
 import { normalizeConfig } from './config.mjs'
 import { registerCommands } from './commands.mjs'
 import { buildGuards, shellCommand } from './guards.mjs'
-import { effectiveGuards, effectiveLocalFirst, readLive, writeLive } from './live.mjs'
+import { applyPending, effectiveGuards, effectiveLocalFirst, readLive, writeLive } from './live.mjs'
 import { makeLogger } from './logger.mjs'
 import { registerRoute } from './page.mjs'
 import { registerSkills } from './skills.mjs'
@@ -169,14 +169,13 @@ function applyRestriction(scoped, deny, log) {
 
 export function apply(ctx, config) {
   const log = makeLogger(ctx, ROOT)
-  const cfg = normalizeConfig(config)
-
-  // Живые настройки: то, что меняется без перезапуска (страница «Правила» и
-  // «Модели»). Читаются один раз при активации в память, пишутся на диск при
-  // переключении. Конфигурация профиля не переписывается: её правит человек,
-  // и плагин не должен менять чужие файлы.
+  // Отложенные переключения накладываются до всего остального: если человек
+  // выключил модуль на странице настроек, при следующем запуске он должен
+  // прийтись уже выключенным, а не включиться и ждать ещё одной перезагрузки.
   const livePath = stateFile('live.json')
   let live = readLive(livePath)
+  const cfg = applyPending(normalizeConfig(config), live)
+
   const liveGuards = () => {
     const merged = effectiveGuards(cfg, live)
     return merged
@@ -434,6 +433,15 @@ export function apply(ctx, config) {
             skills: registered.skills,
             plugins: registered.plugins,
           }),
+          // Текст ядра правил: вкладка «Правила» показывает предпросмотр и
+          // счётчик символов — размер секции промта прямо влияет на цену.
+          rulesText: () => {
+            try {
+              return readFileSync(join(ROOT, cfg.prompt.source), 'utf8')
+            } catch {
+              return ''
+            }
+          },
         },
         log,
       )

@@ -31,13 +31,17 @@ import { buildGuards } from '../plugin/guards.mjs'
 import {
   GUARD_TITLES,
   LIVE_GUARDS,
+  PENDING_SCOPES,
+  applyPending,
   effectiveGuards,
   effectiveLocalFirst,
   emptyLive,
   liveFile,
+  pendingChanges,
   readLive,
   toggleGuard,
   toggleLocalFirst,
+  togglePending,
   writeLive,
 } from '../plugin/live.mjs'
 import { API_PREFIX, describeRegistered, makeHandler, readDenialJournal } from '../plugin/page.mjs'
@@ -485,6 +489,136 @@ await check('capabilitiesPolicy: называет живое и требующе
   assert.ok(policy.live.includes('localFirst'))
   assert.ok(policy.restartRequired.includes('prompt'))
   assert.ok(policy.restartRequired.includes('tools'))
+})
+
+// ── отложенные переключения ──────────────────────────────────────────────────
+
+await check('togglePending: известный модуль запоминается', () => {
+  const result = togglePending(emptyLive(), 'skills', false)
+  assert.equal(result.ok, true)
+  assert.equal(result.live.pending.skills, false)
+})
+
+await check('togglePending: неизвестный модуль отклоняется', () => {
+  const result = togglePending(emptyLive(), 'нетТакого', true)
+  assert.equal(result.ok, false)
+  assert.ok(result.reason.includes('неизвестный модуль'))
+})
+
+await check('togglePending: нечисловое значение отклоняется', () => {
+  assert.equal(togglePending(emptyLive(), 'skills', 'да').ok, false)
+})
+
+await check('applyPending: выключенное применяется при активации', () => {
+  const cfg = cfgFor()
+  assert.equal(cfg.skills.enabled, false)
+  const withPending = applyPending(cfg, { pending: { skills: true } })
+  assert.equal(withPending.skills.enabled, true)
+})
+
+await check('applyPending: конфигурация не мутируется', () => {
+  const cfg = cfgFor()
+  applyPending(cfg, { pending: { skills: true } })
+  assert.equal(cfg.skills.enabled, false, 'исходный объект должен остаться прежним')
+})
+
+await check('applyPending: без отложенного ничего не меняется', () => {
+  const cfg = cfgFor()
+  const result = applyPending(cfg, emptyLive())
+  assert.equal(result.skills.enabled, cfg.skills.enabled)
+  assert.equal(result.prompt.enabled, cfg.prompt.enabled)
+})
+
+await check('applyPending: мусор в отложенном игнорируется', () => {
+  const cfg = cfgFor()
+  const result = applyPending(cfg, { pending: { skills: 'да', prompt: null } })
+  assert.equal(result.skills.enabled, cfg.skills.enabled)
+})
+
+await check('pendingChanges: показывает только реальные расхождения', () => {
+  const cfg = cfgFor()
+  // skills выключены в конфигурации; просим включить — это расхождение.
+  const rows = pendingChanges(cfg, { pending: { skills: true, tools: false } })
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].scope, 'skills')
+})
+
+await check('pendingChanges: совпадающее с конфигурацией не показывается', () => {
+  const cfg = cfgFor()
+  const rows = pendingChanges(cfg, { pending: { skills: false } })
+  assert.deepEqual(rows, [])
+})
+
+await check('маршрут: module:* пишет отложенное и говорит «не сразу»', async () => {
+  const live = liveFile(tempDir())
+  const handler = makeHandler({
+    cwd: () => tempDir(),
+    cfg: cfgFor,
+    livePath: live,
+    denialPath: join(tmp, 'нет.json'),
+    registered: () => ({ tools: [], skills: [], plugins: [] }),
+  })
+  const response = await handler(
+    new Request(`http://x${API_PREFIX}/toggle`, {
+      method: 'POST',
+      body: JSON.stringify({ key: 'module:skills', value: true }),
+    }),
+  )
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.ok, true)
+  assert.equal(body.live, false, 'модуль не применяется мгновенно')
+  assert.equal(readLive(live).pending.skills, true)
+})
+
+await check('маршрут: guard отвечает «применено сразу»', async () => {
+  const live = liveFile(tempDir())
+  const handler = makeHandler({
+    cwd: () => tempDir(),
+    cfg: cfgFor,
+    livePath: live,
+    denialPath: join(tmp, 'нет.json'),
+    registered: () => ({ tools: [], skills: [], plugins: [] }),
+  })
+  const response = await handler(
+    new Request(`http://x${API_PREFIX}/toggle`, {
+      method: 'POST',
+      body: JSON.stringify({ key: 'gitPush', value: false }),
+    }),
+  )
+  const body = await response.json()
+  assert.equal(body.live, true, 'guard применяется мгновенно')
+})
+
+await check('capabilitiesTab: показывает модули с пометкой о перезагрузке', () => {
+  const data = capabilitiesTab({ cwd: tempDir(), cfg: cfgFor(), usagePath: usageFile(tempDir()) }, {}, emptyLive())
+  assert.ok(data.modules.length >= 5)
+  for (const row of data.modules) {
+    assert.ok(typeof row.enabled === 'boolean', row.scope)
+    assert.ok(row.why.length > 0, `у ${row.scope} нет объяснения`)
+  }
+})
+
+await check('rulesTab: показывает размер и предпросмотр ядра правил', () => {
+  const text = '# Правила\n\nНе запускай Godot через shell.\n'
+  const data = rulesTab({ cwd: tempDir(), cfg: cfgFor() }, emptyLive(), [], text)
+  assert.equal(data.rules.chars, text.length)
+  assert.ok(data.rules.approxTokens > 0)
+  assert.ok(data.rules.preview.includes('Godot'))
+})
+
+await check('rulesTab: длинный текст обрезается в предпросмотре', () => {
+  const text = 'я'.repeat(3000)
+  const data = rulesTab({ cwd: tempDir(), cfg: cfgFor() }, emptyLive(), [], text)
+  assert.equal(data.rules.chars, 3000)
+  assert.ok(data.rules.preview.length < 1300, 'предпросмотр должен обрезаться')
+  assert.ok(data.rules.preview.endsWith('…'))
+})
+
+await check('rulesTab: пустой текст не роняет вкладку', () => {
+  const data = rulesTab({ cwd: tempDir(), cfg: cfgFor() }, emptyLive(), [], '')
+  assert.equal(data.rules.chars, 0)
+  assert.equal(data.rules.preview, '')
 })
 
 // ── маршрут ──────────────────────────────────────────────────────────────────

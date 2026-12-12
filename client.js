@@ -58,6 +58,12 @@ window.__ModuleLoader__.load({
       denials: 'Отказы guards',
       noDenials: 'Отказов не было',
       restart: 'Применится после перезагрузки плагина',
+      restartShort: 'после перезагрузки',
+      pendingRestart: 'Ждёт перезагрузки',
+      modules: 'Модули',
+      rulesText: 'Ядро правил',
+      chars: 'символов',
+      tokens: 'токенов',
       director: 'директор',
       executor: 'исполнитель',
       reviewer: 'ревьюер',
@@ -102,6 +108,12 @@ window.__ModuleLoader__.load({
       denials: 'Guard denials',
       noDenials: 'No denials',
       restart: 'Applies after the plugin reloads',
+      restartShort: 'after reload',
+      pendingRestart: 'Awaiting reload',
+      modules: 'Modules',
+      rulesText: 'Core rules',
+      chars: 'chars',
+      tokens: 'tokens',
       director: 'director',
       executor: 'executor',
       reviewer: 'reviewer',
@@ -272,7 +284,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function Capabilities({ data, t }) {
+    function Capabilities({ data, t, onToggle, busy }) {
       const group = (title, rows) =>
         card(
           title,
@@ -295,6 +307,42 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { style: S.root },
+        // Модули: тумблеры, которые применяются при следующей активации.
+        // Пометка обязательна — иначе тумблер выглядел бы мгновенным.
+        card(
+          t.modules,
+          h(
+            'div',
+            { style: S.list },
+            data.modules.map((row) =>
+              h(
+                'label',
+                { key: row.scope, style: S.toggle },
+                h('input', {
+                  type: 'checkbox',
+                  checked: row.enabled,
+                  disabled: busy === `module:${row.scope}`,
+                  onChange: (event) => onToggle(`module:${row.scope}`, event.target.checked),
+                  style: { margin: 0 },
+                }),
+                h('span', null, row.title),
+                h('span', { style: S.muted }, t.restartShort),
+              ),
+            ),
+          ),
+        ),
+        data.pending.length === 0
+          ? null
+          : card(
+              t.pendingRestart,
+              h(
+                'div',
+                { style: S.list },
+                data.pending.map((item) =>
+                  h('div', { key: item.scope, style: S.muted }, `${item.scope}: ${item.value ? t.on : t.off}`),
+                ),
+              ),
+            ),
         data.unused.length === 0 ? null : card(`${t.unused}: ${data.unused.length}`, h('div', { style: S.muted }, data.unused.join(', '))),
         group(t.tools, data.tools),
         group(t.skills, data.skills),
@@ -317,6 +365,23 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { style: S.root },
+        // Текст ядра: предпросмотр и счётчик. Размер секции промта прямо
+        // влияет на цену каждого запроса, поэтому он виден, а не спрятан.
+        card(
+          `${t.rulesText} · ${data.rules.chars} ${t.chars} · ≈${data.rules.approxTokens} ${t.tokens}`,
+          h('pre', {
+            style: {
+              margin: 0,
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+              fontSize: '12px',
+              lineHeight: 1.5,
+              color: 'var(--dsw-alias-text-secondary, inherit)',
+              maxHeight: '220px',
+              overflow: 'auto',
+            },
+          }, data.rules.preview),
+        ),
         card(
           t.rules,
           h(
@@ -441,7 +506,6 @@ window.__ModuleLoader__.load({
           .catch(() => load())
           .finally(() => setBusy(''))
       }, [load])
-
       if (state.status === 'loading') {
         return h('div', { style: S.root }, h('div', { style: S.muted }, t.loading))
       }
@@ -458,9 +522,9 @@ window.__ModuleLoader__.load({
       const data = state.data
       const tabs = [
         ['overview', t.overview, () => h(Overview, { data: data.overview, t })],
-        ['capabilities', t.capabilities, () => h(Capabilities, { data: data.capabilities, t })],
+        ['capabilities', t.capabilities, () => h(Capabilities, { data: data.capabilities, t, onToggle: toggle, busy })],
         ['rules', t.rules, () => h(Rules, { data: data.rules, t, onToggle: toggle, busy })],
-        ['models', t.models, () => h(Models, { data: data.models, t })],
+        ['models', t.models, () => h(Models, { data: data.models, t, onToggle: toggle, busy })],
       ]
 
       const current = tabs.find(([key]) => key === tab) ?? tabs[0]

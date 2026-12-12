@@ -14,7 +14,14 @@
 import { readFileSync, existsSync } from 'node:fs'
 
 import { snapshot } from './dashboard.mjs'
-import { effectiveGuards, readLive, toggleGuard, toggleLocalFirst, writeLive } from './live.mjs'
+import {
+  effectiveGuards,
+  readLive,
+  toggleGuard,
+  toggleLocalFirst,
+  togglePending,
+  writeLive,
+} from './live.mjs'
 
 /** Префикс маршрутов плагина. */
 export const API_PREFIX = '/era/api'
@@ -103,6 +110,7 @@ export function makeHandler(options) {
         live,
         known: describeRegistered(options.registered()),
         journal: readDenialJournal(denialPath),
+        rulesText: options.rulesText ? options.rulesText() : '',
       })
       return json({ ok: true, data })
     }
@@ -124,13 +132,22 @@ export function makeHandler(options) {
         const result = toggleLocalFirst(live, value)
         if (!result.ok) return json({ ok: false, error: result.reason }, 400)
         writeLive(livePath, result.live)
-        return json({ ok: true, key, value, guards: effectiveGuards(options.cfg(), result.live) })
+        return json({ ok: true, key, value, live: true, guards: effectiveGuards(options.cfg(), result.live) })
+      }
+
+      // Отложенное переключение модуля: `module:prompt`, `module:godot` и т. д.
+      if (key.startsWith('module:')) {
+        const scope = key.slice('module:'.length)
+        const result = togglePending(live, scope, value)
+        if (!result.ok) return json({ ok: false, error: result.reason }, 400)
+        writeLive(livePath, result.live)
+        return json({ ok: true, key, value, live: false })
       }
 
       const result = toggleGuard(live, key, value)
       if (!result.ok) return json({ ok: false, error: result.reason }, 400)
       writeLive(livePath, result.live)
-      return json({ ok: true, key, value, guards: effectiveGuards(options.cfg(), result.live) })
+      return json({ ok: true, key, value, live: true, guards: effectiveGuards(options.cfg(), result.live) })
     }
 
     // POST /era/api/reset — вернуть всё к конфигурации профиля.

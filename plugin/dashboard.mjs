@@ -19,7 +19,14 @@ import { join, resolve } from 'node:path'
 
 import { listFragments } from './docs.mjs'
 import { checkDrift, readAllJournals, readIndexText } from './drift.mjs'
-import { GUARD_TITLES, LIVE_GUARDS, effectiveGuards, effectiveLocalFirst } from './live.mjs'
+import {
+  GUARD_TITLES,
+  LIVE_GUARDS,
+  PENDING_SCOPES,
+  effectiveGuards,
+  effectiveLocalFirst,
+  pendingChanges,
+} from './live.mjs'
 import { listJournals, parseJournal, readPlan, readJournal } from './memory.mjs'
 import { ROLE_TITLES, describeRoles, isLocal, resolveRoles, serverStatus } from './models.mjs'
 import { readPending } from './pending.mjs'
@@ -44,6 +51,17 @@ export const RESTART_REQUIRED = {
   commands: 'команды регистрируются при активации плагина',
   tools: 'маска инструментов ставится при активации плагина',
   godot: 'Godot-инструменты регистрируются при активации плагина',
+  docs: 'сборка документации включается при активации плагина',
+}
+
+/** Названия модулей для тумблеров вкладки «Возможности». */
+export const MODULE_TITLES = {
+  prompt: 'Правила в системном промте',
+  skills: 'Скиллы',
+  commands: 'Команды',
+  tools: 'Маска инструментов',
+  godot: 'Godot-инструменты',
+  docs: 'Сборка документации',
 }
 
 /**
@@ -157,8 +175,13 @@ export function overviewTab(ctx) {
  *
  * `known` приходит снаружи: host-часть знает, что зарегистрировано, а этот
  * модуль не должен угадывать.
+ *
+ * Тумблеры модулей (промт, скиллы, команды, маска, Godot, документация)
+ * пишут отложенное желание: применится при следующей активации плагина.
+ * Это ТЗ §9 («тумблеры + частота») без обмана: страница говорит, когда
+ * именно переключение вступит в силу.
  */
-export function capabilitiesTab(ctx, known) {
+export function capabilitiesTab(ctx, known, live) {
   const usage = readUsage(ctx.usagePath)
 
   const tools = usageReport(usage, known?.tools ?? {})
@@ -172,10 +195,20 @@ export function capabilitiesTab(ctx, known) {
   const unused = [...tools, ...skills].filter((row) => row.enabled && row.window === 0)
   const rarely = [...tools, ...skills].filter((row) => row.enabled && row.window > 0 && row.window <= 2)
 
+  // Модули: текущее состояние из конфигурации (с учётом отложенного).
+  const modules = PENDING_SCOPES.map((scope) => ({
+    scope,
+    title: MODULE_TITLES[scope] ?? scope,
+    enabled: ctx.cfg?.[scope]?.enabled === true,
+    why: RESTART_REQUIRED[scope] ?? '',
+  }))
+
   return {
     tools,
     skills,
     plugins,
+    modules,
+    pending: pendingChanges(ctx.cfg, live),
     windowDays: 30,
     unused: unused.map((row) => row.name),
     rarely: rarely.map((row) => row.name),
@@ -187,8 +220,11 @@ export function capabilitiesTab(ctx, known) {
  *
  * Журнал читается из файла, который пишет guard-механизм: если читать из
  * памяти, после перезапуска журнал выглядел бы пустым, хотя отказы были.
+ *
+ * `rulesText` — содержимое ядра правил: ТЗ §9 требует предпросмотр и счётчик
+ * символов, потому что размер секции промта прямо влияет на стоимость запроса.
  */
-export function rulesTab(ctx, live, journal) {
+export function rulesTab(ctx, live, journal, rulesText) {
   const guards = effectiveGuards(ctx.cfg, live)
   const rows = LIVE_GUARDS.map((key) => ({
     key,
@@ -198,10 +234,18 @@ export function rulesTab(ctx, live, journal) {
   }))
 
   const denials = Array.isArray(journal) ? journal.slice(-30).reverse() : []
+  const text = typeof rulesText === 'string' ? rulesText : ''
 
   return {
     guards: rows,
     denials,
+    rules: {
+      chars: text.length,
+      // Токены считаем грубо: для русского примерно один токен на два символа.
+      // Точный счётчик дал бы ложную точность — токенизатор другой модели.
+      approxTokens: Math.ceil(text.length / 2),
+      preview: text.length > 1200 ? `${text.slice(0, 1200)}…` : text,
+    },
     // Правила, которые нельзя переключить на ходу, показываются отдельно:
     // сделать тумблер, который врёт, хуже, чем не сделать его вовсе.
     restartRequired: RESTART_REQUIRED,
@@ -246,7 +290,7 @@ export function modelsTab(ctx, live, server) {
  * расходящиеся числа на одном экране.
  */
 export async function snapshot(ctx, options = {}) {
-  const live = options.live ?? { guards: {}, models: {} }
+  const live = options.live ?? { guards: {}, models: {}, pending: {} }
   const known = options.known ?? {}
   const journal = options.journal ?? []
 
@@ -258,8 +302,8 @@ export async function snapshot(ctx, options = {}) {
   return {
     tabs: TABS.map((key) => ({ key, title: TAB_TITLES[key] })),
     overview: overviewTab(ctx),
-    capabilities: capabilitiesTab(ctx, known),
-    rules: rulesTab(ctx, live, journal),
+    capabilities: capabilitiesTab(ctx, known, live),
+    rules: rulesTab(ctx, live, journal, options.rulesText ?? ''),
     models: modelsTab(ctx, live, server),
     updated: new Date().toISOString(),
   }
