@@ -26,7 +26,7 @@ import {
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
-import { buildGdd, checkDocs, renderDocument } from './docs.mjs'
+import { buildGdd, checkDocs, listFragments, renderDocument } from './docs.mjs'
 import { findBrowser, printArguments } from './pdf.mjs'
 import {
   allTasks,
@@ -43,10 +43,12 @@ import {
   buildState,
   checkPlanLinks,
   listJournals,
+  parseJournal,
   readJournal,
   readPlan,
   writeState,
 } from './memory.mjs'
+import { checkDrift, driftReport, readAllJournals, readIndexText } from './drift.mjs'
 
 /** Число задач в плане. */
 function allTaskCount(data) {
@@ -788,6 +790,54 @@ export function registerCommands(scoped, ctx, cfg, log, root) {
         return failure('Команды: /journal | /journal add «направление» «что сделано» | /journal show «направление»')
       } catch (error) {
         return failure(`journal не выполнен: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    },
+  })
+
+  /** `/drift` — контроль расхождений: документ ↔ код ↔ статус. */
+  commands.register({
+    name: 'drift',
+    description:
+      'Проверить расхождения: план ↔ спринт, спринт ↔ STATE, индекс ↔ фрагменты, статус ↔ доказательство',
+    handler: (invocation) => {
+      try {
+        const args = parseArgs(invocation.rawInput)
+        const cwd = resolveCwd(invocation)
+        if (cwd === null) return failure(NO_CWD)
+
+        const read = readRoadmap(resolve(cwd, cfg.sprint.file))
+        if (!read.ok) return failure(read.reason)
+
+        const docsRoot = resolve(cwd, cfg.docs.root)
+        const journals = readAllJournals(resolve(cwd, cfg.memory.journal), parseJournal)
+
+        const docFragments = []
+        for (const file of listFragments(docsRoot)) {
+          try {
+            docFragments.push({ file, text: readFileSync(resolve(docsRoot, file), 'utf8') })
+          } catch {
+            /* о непрочитанном фрагменте скажет проверка индекса */
+          }
+        }
+
+        const drift = checkDrift({
+          plan: readPlan(resolve(cwd, cfg.memory.plan)),
+          sprint: read.data,
+          stateText: existsSync(resolve(cwd, cfg.memory.state))
+            ? readFileSync(resolve(cwd, cfg.memory.state), 'utf8')
+            : '',
+          docsRoot,
+          indexText: readIndexText(docsRoot) ?? '',
+          listFragments: () => listFragments(docsRoot),
+          projectRoot: cwd,
+          docFragments,
+          journalEntries: journals.entries,
+          journalAvailable: journals.ok,
+        })
+
+        return result(driftReport(drift))
+      } catch (error) {
+        return failure(`drift не выполнен: ${error instanceof Error ? error.message : String(error)}`)
       }
     },
   })
