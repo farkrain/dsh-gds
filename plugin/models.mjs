@@ -297,8 +297,97 @@ function runWithShell(shell, scriptPath, action, timeoutMs) {
 }
 
 /**
- * Готовит сервер к работе: проверяет и, если нужно, поднимает.
+ * Пакетный файл ли это (`.cmd`, `.bat`).
  *
+ * Отличать нужно потому, что пакетный файл запускают иначе: у него нет
+ * параметра `-Action`, и он часто открывает своё окно — например, монитор
+ * работы модели. Запускать его надо отдельно от DSH, иначе монитор
+ * окажется внутри процесса плагина и человек его не увидит.
+ */
+export function isBatchScript(path) {
+  return /\.(cmd|bat)$/i.test(String(path ?? ''))
+}
+
+/**
+ * Запускает пакетный файл в отдельном окне и не ждёт его завершения.
+ *
+ * ЗАЧЕМ ОТДЕЛЬНОЕ ОКНО. Скрипт запуска страты держит монитор открытым,
+ * пока человек его не закроет, и заканчивается `pause`. Если ждать его
+ * завершения, плагин будет ждать вечно, хотя модель уже работает. Поэтому
+ * процесс отвязан: окно живёт своей жизнью, а готовность проверяется по
+ * `/health`.
+ *
+ * @param scriptPath путь к `.cmd` или `.bat`
+ * @returns `{ ok, output }` — запущен ли процесс, без ожидания
+ */
+export function launchDetached(scriptPath) {
+  return new Promise((resolveLaunch) => {
+    if (typeof scriptPath !== 'string' || scriptPath === '' || !existsSync(scriptPath)) {
+      resolveLaunch({
+        ok: false,
+        output: `Скрипт запуска не найден: ${scriptPath === '' ? 'путь не задан' : scriptPath}`,
+      })
+      return
+    }
+    let child
+    try {
+      // `start` открывает окно и сразу отдаёт управление. Пустая пара
+      // кавычек — заголовок окна: без неё `start` съедает путь как заголовок.
+      child = spawn('cmd', ['/c', 'start', '""', scriptPath], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false,
+      })
+    } catch (error) {
+      resolveLaunch({ ok: false, output: `Запуск не удался: ${error instanceof Error ? error.message : String(error)}` })
+      return
+    }
+    child.on('error', (error) => {
+      resolveLaunch({ ok: false, output: `Запуск не удался: ${error.message}` })
+    })
+    child.on('spawn', () => {
+      try {
+        child.unref()
+      } catch {
+        /* отвязка не удалась — процесс всё равно уже идёт */
+      }
+      resolveLaunch({ ok: true, output: `Открыто окно: ${scriptPath}` })
+    })
+  })
+}
+
+/**
+ * Ждёт, пока сервер начнёт отвечать.
+ *
+ * Модель на 35 миллиардов параметров загружается минуты, и один запрос
+ * `serverStatus` сразу после запуска всегда показывает «не отвечает».
+ * Поэтому ждём циклом, пока не ответит или не выйдет время.
+ *
+ * @param baseUrl адрес сервера
+ * @param timeoutMs сколько ждать всего
+ * @param onTick вызывается при каждой проверке — чтобы писать в лог
+ * @returns последний `serverStatus`
+ */
+export async function waitForServer(baseUrl, timeoutMs = 300000, onTick) {
+  const started = Date.now()
+  let last = await serverStatus(baseUrl, 5000)
+  let attempt = 0
+  while (!last.up && Date.now() - started < timeoutMs) {
+    attempt += 1
+    if (typeof onTick === 'function') {
+      try {
+        onTick(attempt, Math.round((Date.now() - started) / 1000))
+      } catch {
+        /* наблюдение не мешает ожиданию */
+      }
+    }
+    await new Promise((resolveWait) => setTimeout(resolveWait, 3000))
+    last = await serverStatus(baseUrl, 5000)
+  }
+  return last
+}
+
+/**
  * Возвращает `{ ready, started, output, reason }`. Если поднимать запрещено
  * конфигурацией — говорит об этом прямо, а не молча уходит на облако:
  * молчаливая подмена локальной облачной запрещена правилами проекта.
@@ -323,6 +412,26 @@ export async function ensureServer(cfg) {
 
   const script = String(models.serverScript ?? '')
   const action = String(models.serverAction ?? 'iq3-64k')
+
+  // Пакетный файл запускает модель сам и держит окно монитора открытым.
+  // Ждать его завершения бессмысленно: оно наступит, когда человек закроет
+  // монитор. Поэтому запускаем отвязанно и ждём готовности по `/health`.
+  if (isBatchScript(script)) {
+    const launched = await launchDetached(script)
+    if (!launched.ok) {
+      return { ready: false, started: false, output: launched.output, reason: launched.output }
+    }
+    const after = await waitForServer(baseUrl, Number(models.startTimeoutMs ?? 360000))
+    return {
+      ready: after.up,
+      started: true,
+      output: launched.output,
+      reason: after.up
+        ? `сервер поднят: ${after.model || 'модель не названа'}`
+        : `окно запуска открыто, но сервер не ответил за отведённое время (${after.error})`,
+    }
+  }
+
   const run = await runServerScript(script, action)
 
   if (!run.ok) {
@@ -338,7 +447,7 @@ export async function ensureServer(cfg) {
 
   // После успешного запуска проверяем ещё раз: скрипт мог отчитаться, а
   // сервер — не подняться. Доверять коду возврата тут мало.
-  const after = await serverStatus(baseUrl, 10000)
+  const after = await waitForServer(baseUrl, Number(models.startTimeoutMs ?? 360000))
   return {
     ready: after.up,
     started: true,
@@ -363,7 +472,10 @@ export async function ensureServer(cfg) {
  */
 export async function stopServer(cfg) {
   const models = cfg?.models ?? {}
-  const script = String(models.serverScript ?? '')
+  // Остановка может жить в отдельном файле: запуск — пакетный файл с окном
+  // монитора, а остановка — скрипт с параметром действия. Пустое поле
+  // означает «как раньше»: берём скрипт запуска.
+  const script = String(models.stopScript ?? '') || String(models.serverScript ?? '')
   const action = String(models.stopAction ?? 'stop')
   const baseUrl = String(models.localBaseUrl ?? '')
   const run = await runServerScript(script, action, 180000)

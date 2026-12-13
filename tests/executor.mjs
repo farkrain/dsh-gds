@@ -15,6 +15,7 @@
 import assert from 'node:assert/strict'
 
 import { ensureExecutor } from '../plugin/executor.mjs'
+import { isBatchScript, launchDetached, waitForServer } from '../plugin/models.mjs'
 import { CODE_EXTENSIONS, buildGuards, codePathsInPatch, isCodePath } from '../plugin/guards.mjs'
 
 let failures = 0
@@ -238,6 +239,43 @@ await (async () => {
 
   check('при отказе инструмент напоминает не подменять молча', () => {
     assert.ok(/подмен/i.test(dead.reason), dead.reason)
+  })
+})()
+
+// ── запуск через пакетный файл ───────────────────────────────────────────────
+//
+// Скрипт запуска страты держит окно монитора открытым и заканчивается
+// `pause`. Ждать его завершения нельзя: оно наступит, когда человек закроет
+// монитор. Поэтому такой файл запускается отвязанно, а готовность
+// проверяется по /health.
+
+check('пакетный файл распознаётся', () => {
+  assert.equal(isBatchScript('F:/AI/Strata/start-strata-iq3-256k.cmd'), true)
+  assert.equal(isBatchScript('C:\\tools\\start.BAT'), true)
+  assert.equal(isBatchScript('F:/AI/Strata/strata-model.ps1'), false)
+  assert.equal(isBatchScript(''), false)
+})
+
+await (async () => {
+  let missing = null
+  try {
+    missing = await launchDetached('C:/нет-такого-файла.cmd')
+  } catch (error) {
+    missing = { ok: false, output: String(error) }
+  }
+  check('отсутствующий скрипт не запускается', () => {
+    assert.equal(missing.ok, false)
+    assert.ok(missing.output.includes('не найден'), missing.output)
+  })
+
+  // Мёртвый адрес и короткое ожидание: проверяем, что ожидание вообще
+  // заканчивается, а не висит вечно.
+  const started = Date.now()
+  const status = await waitForServer('http://127.0.0.1:9', 1200)
+  const elapsed = Date.now() - started
+  check('ожидание сервера заканчивается по времени', () => {
+    assert.equal(status.up, false)
+    assert.ok(elapsed < 15000, `ждали ${elapsed} мс`)
   })
 })()
 

@@ -53,6 +53,12 @@ export const DEFAULTS = {
     serverScript: '',
     serverAction: 'iq3-64k',
     stopAction: 'stop',
+    // Остановка может жить в отдельном файле: запуск — пакетный файл с окном
+    // монитора, остановка — скрипт с параметром действия.
+    stopScript: '',
+    // Сколько ждать загрузки модели. 35 миллиардов параметров на 256K
+    // контекста грузятся минуты: прежние 10 секунд давали ложный отказ.
+    startTimeoutMs: 360000,
   },
   godot: { enabled: false, projectPath: '', executable: '', mcpReady: true },
   docs: {
@@ -169,6 +175,8 @@ export function normalizeConfig(config) {
       serverScript: str(models.serverScript, DEFAULTS.models.serverScript),
       serverAction: str(models.serverAction, DEFAULTS.models.serverAction),
       stopAction: str(models.stopAction, DEFAULTS.models.stopAction),
+      stopScript: str(models.stopScript, DEFAULTS.models.stopScript),
+      startTimeoutMs: num(models.startTimeoutMs, DEFAULTS.models.startTimeoutMs),
     },
     godot: {
       enabled: bool(godot.enabled, DEFAULTS.godot.enabled),
