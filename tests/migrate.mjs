@@ -234,6 +234,44 @@ check('migrateProject: два прогона не затирают истори�
 
 // ── импорт ───────────────────────────────────────────────────────────────────
 
+// ── скрипты прежнего каркаса в импорте ───────────────────────────────────────
+//
+// Плагин самодостаточен: свои инструменты он берёт из своего каталога. Скрипты
+// из `tools/` источника — чужие, и на них не опирается ни одна команда. Их не
+// выбрасываем (у проекта могут быть свои), но называем в отчёте, чтобы они не
+// приезжали молча и не выглядели частью новой структуры.
+
+check('importProject: скрипты из tools/ попадают в отчёт', () => {
+  const from = tempDir('src-scripts')
+  const to = tempDir('dst-scripts')
+  try {
+    mkdirSync(join(from, 'tools'), { recursive: true })
+    writeFileSync(join(from, 'tools', 'check-state.mjs'), '// чужой\n', 'utf8')
+    writeFileSync(join(from, 'tools', 'helper.ps1'), '# свой\n', 'utf8')
+    writeFileSync(join(from, 'tools', 'notes.md'), '# не скрипт\n', 'utf8')
+    writeFileSync(join(from, 'README.md'), '# проект\n', 'utf8')
+
+    const result = importProject(from, to)
+    assert.deepEqual(result.scripts.sort(), ['tools/check-state.mjs', 'tools/helper.ps1'])
+  } finally {
+    rmSync(from, { recursive: true, force: true })
+    rmSync(to, { recursive: true, force: true })
+  }
+})
+
+check('importProject: без tools/ список скриптов пуст', () => {
+  const from = tempDir('src-noscripts')
+  const to = tempDir('dst-noscripts')
+  try {
+    writeFileSync(join(from, 'README.md'), '# проект\n', 'utf8')
+    const result = importProject(from, to)
+    assert.deepEqual(result.scripts, [])
+  } finally {
+    rmSync(from, { recursive: true, force: true })
+    rmSync(to, { recursive: true, force: true })
+  }
+})
+
 check('importProject: служебное другого инструмента не приезжает', () => {
   const from = legacyProject()
   const to = tempDir('import')

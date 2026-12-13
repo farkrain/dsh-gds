@@ -458,7 +458,15 @@ export function importProject(fromDir, toDir, options = {}) {
   }
 
   walk('')
-  return { copied, kept, truncated }
+
+  // Скрипты из `tools/` источника — это инструменты прежнего каркаса, а не
+  // часть плагина. Свои инструменты плагин берёт из собственного каталога, на
+  // эти не опирается ни одна команда. Не выбрасываем: у проекта могут быть и
+  // свои полезные скрипты. Но называем в отчёте — иначе они приезжают молча и
+  // выглядят частью новой структуры.
+  const scripts = copied.filter((rel) => /^tools[\\/]/i.test(rel) && /\.(mjs|js|cjs|ps1|cmd|bat|sh)$/i.test(rel))
+
+  return { copied, kept, truncated, scripts }
 }
 
 /**

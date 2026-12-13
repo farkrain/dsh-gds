@@ -136,6 +136,15 @@ function main() {
       if (result.copied.length > 30) console.log(`  … и ещё ${result.copied.length - 30}`)
     }
 
+    if (result.scripts.length > 0) {
+      console.log('')
+      console.log(`Скрипты из tools/ источника: ${result.scripts.length}`)
+      for (const file of result.scripts.slice(0, 10)) console.log(`  ! ${file}`)
+      if (result.scripts.length > 10) console.log(`  … и ещё ${result.scripts.length - 10}`)
+      console.log('Это скрипты прежнего каркаса. Плагин на них не опирается:')
+      console.log('свои инструменты он берёт из своего каталога. Решите, нужны ли они.')
+    }
+
     const proposal = proposeDocuments(scan)
     if (proposal.proposals.length > 0) {
       console.log('')
