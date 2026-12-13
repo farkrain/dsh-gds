@@ -65,7 +65,9 @@ import { fileURLToPath } from 'node:url'
 
 import { normalizeConfig } from './config.mjs'
 import { registerCommands } from './commands.mjs'
+import { registerExecutorTool } from './executor.mjs'
 import { buildGuards, shellCommand } from './guards.mjs'
+import { LOCAL_PROVIDERS } from './models.mjs'
 import { applyPending, effectiveGuards, effectiveLocalFirst, readLive, writeLive } from './live.mjs'
 import { makeLogger } from './logger.mjs'
 import { briefState, parseJournal, readPlan } from './memory.mjs'
@@ -82,7 +84,7 @@ import { parseYaml } from './yaml.mjs'
 export const name = 'dsh-gds'
 
 /** Версия для лога активации; дублирует package.json намеренно. */
-const VERSION = '0.23.2'
+const VERSION = '0.24.0'
 
 /**
  * Идентификатор своего пресета.
@@ -97,6 +99,48 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 /** Предел записей в журнале отказов guards. */
 const JOURNAL_LIMIT = 200
+
+/**
+ * Сессии, которые уже отдавали задачу локальной модели.
+ *
+ * ЗАЧЕМ. Запрет «код правит исполнитель» должен знать, была ли передача, а
+ * не угадывать. Отметка ставится по факту: вызов `subagent` с локальным
+ * провайдером. Только id сессии, без содержимого задач — память процесса,
+ * на диск не пишется.
+ *
+ * Почему по сессии, а не глобально: у директора могут быть параллельные
+ * сессии, и передача в одной не делает работу за другую.
+ */
+const delegatedSessions = new Set()
+
+/** Каталог плагина: его правка директором запретом не считается. */
+function isOwnPath(path) {
+  const value = String(path ?? '')
+  if (value === '') return false
+  const normalized = value.replace(/\\/g, '/').toLowerCase()
+  const root = ROOT.replace(/\\/g, '/').toLowerCase()
+  return normalized === root || normalized.startsWith(`${root}/`)
+}
+
+/** Локальный ли провайдер по имени из аргументов вызова. */
+function isLocalProviderName(provider) {
+  return LOCAL_PROVIDERS.includes(String(provider ?? '').toLowerCase())
+}
+
+/**
+ * Отмечает сессию, если вызов был передачей задачи исполнителю.
+ *
+ * Понимает две формы аргументов: раздельные `provider` и `model`, и одну
+ * строку `provider/model` в поле `model`.
+ */
+export function noteDelegation(sessionId, args) {
+  const id = String(sessionId ?? '')
+  if (id === '') return
+  const provider = typeof args?.provider === 'string' ? args.provider : ''
+  const model = typeof args?.model === 'string' ? args.model : ''
+  const fromModel = model.includes('/') ? model.slice(0, model.indexOf('/')) : ''
+  if (isLocalProviderName(provider) || isLocalProviderName(fromModel)) delegatedSessions.add(id)
+}
 
 /**
  * Журнал срабатываний guards.
@@ -405,6 +449,13 @@ export function apply(ctx, config) {
         return
       }
       registerGodotTools(scoped, cfg, log, ROOT)
+      // Проверка и запуск исполнителя. Отдельно от Godot-слоя: это про
+      // модели, а не про движок, и работает в проекте без Godot.
+      try {
+        registerExecutorTool(scoped, cfg, log)
+      } catch (error) {
+        log.warn(`инструмент executor_ready не зарегистрирован: ${error instanceof Error ? error.message : String(error)}`)
+      }
     })
 
     // При выгрузке плагина автолоады надо снять: иначе в project.godot
@@ -443,6 +494,24 @@ export function apply(ctx, config) {
         try {
           const toolName = exec && typeof exec === 'object' ? exec.name : undefined
           if (typeof toolName === 'string' && toolName !== '') counter.mark('tools', toolName)
+        } catch {
+          /* наблюдение не имеет права мешать */
+        }
+      },
+      { global: true },
+    )
+    // Передача задачи исполнителю: отметка для запрета «код правит
+    // исполнитель». Слушаем отдельно от счётчика: счётчик может быть
+    // выключен флагом trackUsage, а защита должна работать всегда.
+    ctx.on(
+      'tools/result',
+      (exec) => {
+        try {
+          const toolName = exec && typeof exec === 'object' ? exec.name : undefined
+          if (toolName !== 'subagent' && toolName !== 'subagent_fork') return
+          if (exec?.error !== undefined && exec?.error !== null) return
+          const sessionId = exec?.agent !== undefined && exec?.agent !== null ? exec.agent.id : ''
+          noteDelegation(sessionId, exec?.arguments)
         } catch {
           /* наблюдение не имеет права мешать */
         }
@@ -516,7 +585,10 @@ export function apply(ctx, config) {
     }
     // Флаги читаются при каждом вызове: тумблер на странице «Правила»
     // должен менять поведение сразу, а не после перезагрузки.
-    const guards = buildGuards(cfg, (key) => liveGuards()[key] === true)
+    const guards = buildGuards(cfg, (key) => liveGuards()[key] === true, {
+      isDelegated: (sessionId) => delegatedSessions.has(String(sessionId ?? '')),
+      isOwnPath,
+    })
     if (guards.length === 0) {
       log.info('модуль guards включён, но все запреты выключены')
       return

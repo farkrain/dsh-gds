@@ -26,6 +26,11 @@ export const DEFAULTS = {
     dsgsInit: true,
     archiveWrite: true,
     codeWithoutPlan: false,
+    // Код правит исполнитель (локальная модель). Облачная модель —
+    // директор: ставит задачу и принимает результат. Флаг выключен по
+    // умолчанию: правка кода самим директором иногда нужна, и включать
+    // запрет должен человек, а не плагин за него.
+    codeByDirector: false,
   },
   writeMode: 'free',
   ownZones: [],
@@ -143,6 +148,7 @@ export function normalizeConfig(config) {
       dsgsInit: bool(guards.dsgsInit, DEFAULTS.guards.dsgsInit),
       archiveWrite: bool(guards.archiveWrite, DEFAULTS.guards.archiveWrite),
       codeWithoutPlan: bool(guards.codeWithoutPlan, DEFAULTS.guards.codeWithoutPlan),
+      codeByDirector: bool(guards.codeByDirector, DEFAULTS.guards.codeByDirector),
     },
     writeMode: str(c.writeMode, DEFAULTS.writeMode),
     ownZones: list(c.ownZones, DEFAULTS.ownZones),

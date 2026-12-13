@@ -32,6 +32,7 @@ export const LIVE_GUARDS = [
   'dsgsInit',
   'archiveWrite',
   'codeWithoutPlan',
+  'codeByDirector',
 ]
 
 /** Названия правил по-русски и что они запрещают. */
@@ -56,6 +57,10 @@ export const GUARD_TITLES = {
   dsgsInit: { title: 'Запуск DSGS-init', what: 'Старый фреймворк не должен перезаписывать структуру' },
   archiveWrite: { title: 'Запись в архив', what: 'Архив только для чтения' },
   codeWithoutPlan: { title: 'Код без плана', what: 'Правка кода без задачи в плане' },
+  codeByDirector: {
+    title: 'Код правит исполнитель',
+    what: 'Правку кода делает локальная модель, а не директор: иначе баланс тратится на работу исполнителя',
+  },
 }
 
 /** Пустое живое состояние: всё как в конфигурации. */

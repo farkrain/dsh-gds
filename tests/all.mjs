@@ -31,6 +31,7 @@ const SUITES = [
   'hooks.mjs',
   'dashboard.mjs',
   'g1check.mjs',
+'executor.mjs',
 ]
 
 let failed = 0

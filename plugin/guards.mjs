@@ -13,6 +13,73 @@
  * проверкой.
  */
 
+/**
+ * Расширения файлов, которые считаются кодом проекта.
+ *
+ * Только исходники. Документы (`.md`), данные (`.yaml`, `.json`) и сцены
+ * сюда не входят: их директор правит сам, и это не работа исполнителя.
+ * Список расширений, а не «всё, что не документ»: иначе запрет срабатывал
+ * бы на `STATE.md` и человек получал бы отказ там, где правка безобидна.
+ */
+export const CODE_EXTENSIONS = [
+  '.gd',
+  '.cs',
+  '.ts',
+  '.tsx',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.jsx',
+  '.py',
+  '.rs',
+  '.go',
+  '.java',
+  '.kt',
+  '.cpp',
+  '.cc',
+  '.c',
+  '.h',
+  '.hpp',
+  '.lua',
+  '.rb',
+  '.php',
+  '.swift',
+  '.sh',
+  '.ps1',
+]
+
+/**
+ * Файл кода ли это.
+ *
+ * Сравнение по концу имени, а не вхождение подстроки: `app.json` не должен
+ * считаться кодом из-за `.json`, а `main.gd` — считаться.
+ */
+export function isCodePath(path) {
+  const value = String(path ?? '').toLowerCase().trim()
+  if (value === '') return false
+  return CODE_EXTENSIONS.some((ext) => value.endsWith(ext))
+}
+
+/**
+ * Ищет пути к файлам кода в аргументах `apply_patch`.
+ *
+ * `apply_patch` принимает не `file_path`, а текст патча, поэтому перебрать
+ * аргументы нельзя. Разбираем строки заголовков `*** Update File: путь`,
+ * `*** Add File: путь` и `*** Move to: путь`.
+ */
+export function codePathsInPatch(input) {
+  const text = typeof input === 'string' ? input : ''
+  if (text === '') return []
+  const found = []
+  for (const line of text.split('\n')) {
+    const match = /^\*\*\* (?:Update|Add|Delete) File:\s*(.+)$/.exec(line.trim())
+    if (match === null) continue
+    const path = match[1].trim()
+    if (isCodePath(path)) found.push(path)
+  }
+  return found
+}
+
 /** Строковое значение аргумента или пустая строка. */
 export function argString(args, key) {
   if (!args || typeof args !== 'object') return ''
@@ -132,7 +199,7 @@ export function isAbsolutePath(value) {
  *
  * По умолчанию `isOn` берёт значения из `cfg` — прежнее поведение сохраняется.
  */
-export function buildGuards(cfg, isOn) {
+export function buildGuards(cfg, isOn, options = {}) {
   const g = cfg.guards
   const guards = []
   const on = (key) => (typeof isOn === 'function' ? isOn(key) === true : g[key] === true)
@@ -234,6 +301,50 @@ export function buildGuards(cfg, isOn) {
       return (
         'Перед правкой кода покажите по-русски, что изменится, и получите «да». ' +
         'Сначала описание — потом код.'
+      )
+    })
+  }
+
+  if (active('codeByDirector')) {
+    guards.push((exec) => {
+      if (!on('codeByDirector')) return undefined
+      if (!/^(write|edit|apply_patch)$/.test(exec.name)) return undefined
+
+      // Путь берётся из аргумента, а для apply_patch — из заголовков патча.
+      let paths = []
+      if (exec.name === 'apply_patch') {
+        paths = codePathsInPatch(argString(exec.arguments, 'input'))
+      } else {
+        const path = argString(exec.arguments, 'file_path')
+        if (isCodePath(path)) paths = [path]
+      }
+      if (paths.length === 0) return undefined
+
+      // Сам плагин — инструмент разработки, а не код игры. Правка его
+      // директором не отнимает работу у исполнителя.
+      if (typeof options.isOwnPath === 'function' && paths.every((path) => options.isOwnPath(path) === true)) {
+        return undefined
+      }
+
+      // Fail closed: без идентификатора сессии неизвестно, была ли передача,
+      // и открывать доступ к коду нельзя. Пустой id не спрашиваем у реестра —
+      // иначе «нет агента» совпало бы с «передача была».
+      const sessionId = exec.agent !== undefined && exec.agent !== null ? String(exec.agent.id ?? '') : ''
+      if (
+        sessionId !== '' &&
+        typeof options.isDelegated === 'function' &&
+        options.isDelegated(sessionId) === true
+      ) {
+        return undefined
+      }
+
+      const first = paths[0]
+      return (
+        `Код правит исполнитель: файл ${first} относится к коду проекта. ` +
+        'Облачная модель — директор: ставит задачу и принимает результат. ' +
+        'Вызовите executor_ready (он поднимет локальную модель, если она не запущена), ' +
+        'затем передайте задачу через subagent с моделью исполнителя. ' +
+        'Документы и данные (`.md`, `.yaml`, `.json`) правьте сами — запрет их не касается.'
       )
     })
   }
